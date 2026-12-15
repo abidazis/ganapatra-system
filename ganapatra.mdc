@@ -1,0 +1,11 @@
+# Proyek Ganapatra
+Sebelum mengerjakan apa pun, baca seluruh `AGENT_BRIEF_GANAPATRA.md`. Dokumen itu adalah sumber kebenaran.
+
+Aturan tetap:
+- Stack: Laravel 11 + MySQL/MariaDB, Blade + Tailwind + Alpine. Target deploy: shared hosting Rumahweb (Bagian 2 brief adalah batasan keras).
+- Satu project Laravel standar, jangan ubah struktur folder atau public/index.php.
+- Kerjakan berurutan per fase (Bagian 15). Jangan loncat fase atau menambah fitur di luar brief.
+- Logika bisnis di app/Services, controller tipis, validasi via FormRequest, operasi multi-tabel wajib DB::transaction.
+- Uang disimpan sebagai integer Rupiah. Label dan pesan dalam Bahasa Indonesia.
+- Jika ada keputusan ambigu: pilih opsi paling sederhana yang konfigurabel lewat settings, lalu catat di DECISIONS.md.
+- Setiap akhir fase: jalankan tes, ringkas perubahan, dan daftar hal yang perlu saya konfirmasi.

@@ -38,7 +38,7 @@ Agent **dilarang** memakai fitur yang tidak tersedia di shared hosting.
 
 | Batasan | Konsekuensi untuk implementasi |
 |---|---|
-| PHP via cPanel (pilih 8.2/8.3 di "Select PHP Version") | Gunakan **Laravel 11 (PHP ≥ 8.2)**. Jika hosting hanya PHP 8.1, turun ke Laravel 10. Cek dulu `php -v` pada target |
+| PHP via cPanel (pilih 8.2/8.3 di "Select PHP Version") | Gunakan **Laravel 13 (PHP ≥ 8.3)** untuk proyek ini. (Brief awal: Laravel 11/PHP ≥ 8.2; jika target hosting hanya PHP 8.2, turunkan ke Laravel 11; jika hanya 8.1, turun ke Laravel 10.) Cek dulu `php -v` pada target. Keputusan tercatat di `DECISIONS.md` |
 | Tidak ada Node.js di server | **Build aset di lokal** (`npm run build`), lalu upload `public/build`. Jangan butuh `npm` di server |
 | SSH/Composer mungkin tidak tersedia | **Jalankan `composer install --no-dev --optimize-autoloader` di lokal**, upload folder `vendor/`. Siapkan route/skrip setup sekali pakai sebagai alternatif artisan (lihat 12.5) |
 | Tidak ada daemon (Supervisor/Redis/Horizon) | `QUEUE_CONNECTION=sync` (default). Jika perlu antrean: `database` + cron `queue:work --stop-when-empty`. **Dilarang Redis, Octane, WebSocket, Horizon** |

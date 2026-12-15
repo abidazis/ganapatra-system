@@ -1,9 +1,43 @@
 @import 'tailwindcss';
-
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@plugin '@tailwindcss/forms';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --color-cream: #f7f3ea;
+
+    --color-navy-50: #f4f6fa;
+    --color-navy-100: #e5eaf3;
+    --color-navy-200: #c8d3e6;
+    --color-navy-300: #9fb1d0;
+    --color-navy-400: #6f88b0;
+    --color-navy-500: #4c6794;
+    --color-navy-600: #3a5280;
+    --color-navy-700: #2f4269;
+    --color-navy-800: #22314e;
+    --color-navy-900: #16233a;
+    --color-navy-950: #0d1626;
+
+    --color-gold-300: #e6cd8a;
+    --color-gold-400: #d6b35b;
+    --color-gold-500: #c39a3b;
+    --color-gold-600: #a37d29;
+
+    --color-brand-600: #b42318;
+    --color-brand-700: #8f1d14;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        background-color: var(--color-cream);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
 }

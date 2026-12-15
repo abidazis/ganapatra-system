@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\FinanceCategoryType;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable(['name', 'type', 'is_system'])]
+class FinanceCategory extends Model
+{
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'type' => FinanceCategoryType::class,
+            'is_system' => 'boolean',
+        ];
+    }
+}
