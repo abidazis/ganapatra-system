@@ -50,6 +50,7 @@ class AuthorizationTest extends TestCase
         $this->assertTrue($keuangan->can('rental.schedule.view'));
         $this->assertTrue($keuangan->can('rental.view'));
         $this->assertFalse($keuangan->can('catalog.manage'));
+        $this->assertFalse($keuangan->can('catalog.stock.manage'));
     }
 
     public function test_guest_is_redirected_to_login(): void

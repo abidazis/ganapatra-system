@@ -17,6 +17,7 @@ class RolePermissionSeeder extends Seeder
         'finance.dashboard.view',
         'catalog.view',
         'catalog.manage',
+        'catalog.stock.manage',
         'customer.view',
         'customer.manage',
         'rental.view',
@@ -59,6 +60,7 @@ class RolePermissionSeeder extends Seeder
                 'rental.schedule.view',
                 'catalog.view',
                 'catalog.manage',
+                'catalog.stock.manage',
                 'customer.view',
                 'customer.manage',
                 'rental.view',
@@ -94,6 +96,7 @@ class RolePermissionSeeder extends Seeder
                 'rental.status.update',
                 'return.manage',
                 'catalog.view',
+                'catalog.stock.manage',
                 'share.view.own',
             ],
             'pengurus' => [

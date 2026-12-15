@@ -16,7 +16,7 @@ class SeederTest extends TestCase
         $this->seed();
 
         $this->assertDatabaseCount('roles', 5);
-        $this->assertDatabaseCount('permissions', 29);
+        $this->assertDatabaseCount('permissions', 30);
         $this->assertDatabaseCount('finance_categories', 9);
         $this->assertDatabaseCount('cash_accounts', 2);
         $this->assertDatabaseCount('settings', 19);
@@ -29,6 +29,10 @@ class SeederTest extends TestCase
 
         $this->assertDatabaseHas('finance_categories', ['name' => 'Pembayaran V Pengurus', 'type' => 'expense']);
         $this->assertDatabaseHas('finance_categories', ['name' => 'Pendapatan Sewa', 'type' => 'income']);
+
+        $this->assertTrue(User::factory()->create()->assignRole('staf_gudang')->can('catalog.stock.manage'));
+        $this->assertFalse(User::factory()->create()->assignRole('staf_gudang')->can('catalog.manage'));
+        $this->assertTrue(User::factory()->create()->assignRole('admin_operasional')->can('catalog.stock.manage'));
 
         $owner = User::query()->where('email', 'owner@ganapatra.local')->firstOrFail();
 

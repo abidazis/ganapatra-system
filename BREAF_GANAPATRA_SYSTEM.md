@@ -81,7 +81,7 @@ Gunakan `spatie/laravel-permission`. Satu user = satu role utama. **Pengurus waj
 ```
 dashboard.view                  # dashboard operasional
 finance.dashboard.view          # dashboard keuangan organisasi (read-only)
-catalog.view | catalog.manage
+catalog.view | catalog.manage | catalog.stock.manage
 customer.view | customer.manage
 rental.view | rental.manage | rental.status.update
 rental.schedule.view            # hanya jadwal/kalender sewa (tanpa data sensitif)
@@ -109,7 +109,8 @@ auditlog.view
 | finance.dashboard.view | ✔ | – | ✔ | – | ✔ |
 | rental.schedule.view | ✔ | ✔ | ✔ | ✔ | ✔ |
 | rental.view / manage | ✔ | ✔ | view | view | – |
-| catalog.manage | ✔ | ✔ | – | stok saja | – |
+| catalog.manage | ✔ | ✔ | – | – | – |
+| catalog.stock.manage | ✔ | ✔ | – | ✔ | – |
 | invoice/payment | ✔ | ✔ view | ✔ | – | – |
 | transaction.manage | ✔ | – | ✔ | – | – |
 | share.view.own | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -174,24 +175,17 @@ Konvensi: nama tabel jamak snake_case; PK `id` BIGINT unsigned; uang `BIGINT uns
 ## 5. Logika Bisnis Inti
 
 ### 5.1 Ketersediaan stok
-Stok tersedia per varian pada rentang `[start, end]`:
+Stok tersedia per varian pada rentang `[start, end]` dihitung **per hari lalu diambil nilai minimum**. Jangan menjumlahkan qty seluruh sewa yang beririsan dengan rentang, karena dua sewa yang tidak saling bertabrakan dapat ikut dijumlahkan dan stok tampak habis padahal tidak.
 
-```sql
-SELECT v.id,
-       v.stock_total - COALESCE(SUM(ri.qty), 0) AS available
-FROM product_variants v
-LEFT JOIN rental_items ri ON ri.product_variant_id = v.id
-LEFT JOIN rentals r ON r.id = ri.rental_id
-     AND r.status IN ('booked','picked_up')
-     AND r.start_date <= :end_date_plus_buffer
-     AND r.end_date   >= :start_date_minus_buffer
-WHERE v.product_id = :product_id AND v.is_active = 1
-GROUP BY v.id;
+```
+sisa(varian, [start, end]) = min untuk setiap hari d dalam [start, end] dari
+    ( stock_total - SUM(qty sewa booked/picked_up yang efektif mencakup d, dengan buffer) )
 ```
 
-- Buffer hari (cuci/maintenance) dari setting `rental.buffer_days` (default 1). Sewa berstatus `returned` dianggap sudah tidak mengunci stok.
-- Endpoint publik: `GET /api/products/{slug}/availability?month=YYYY-MM` → JSON per tanggal: `{date, status: available|limited|full, remaining}`. Hitung per hari **tanpa N+1**: tarik semua sewa beririsan dalam sebulan sekali, olah di PHP. Beri cache `file` 5 menit, invalidasi saat sewa berubah.
-- Saat membuat/mengubah sewa, **validasi ulang di dalam DB transaction dengan `lockForUpdate`** untuk mencegah double booking.
+- Sewa efektif memblokir hari pada rentang `[rental.start_date - buffer, rental.end_date + buffer]`. Buffer hari (cuci/maintenance) dari setting `rental.buffer_days` (default 1). Dengan buffer 1, dua sewa berdekatan (mis. selesai tgl 2 dan mulai tgl 4) sama-sama memblokir tgl 3 sehingga saling mengunci. Sewa berstatus `draft`, `returned`, `completed`, dan `cancelled` tidak mengunci stok.
+- **Contoh (buffer 0):** stok varian = 2; sewa A qty 1 tanggal 1–2; sewa B qty 1 tanggal 4–5. Sisa per hari pada rentang 1–5: hari 1=1, 2=1, 3=2, 4=1, 5=1. Minimum = **1**, jadi permintaan qty 1 **tersedia**, qty 2 **tidak tersedia**. Jika buffer 1, hari 3 diblokir kedua sewa sehingga sisa hari 3 = 0 (penuh).
+- Endpoint publik: `GET /api/products/{slug}/availability?month=YYYY-MM` → JSON per tanggal: `{date, status: available|limited|full, remaining}`. Definisi status: `available` bila seluruh stok aktif bebas pada hari itu, `limited` bila sebagian terpakai, `full` bila tidak ada unit tersisa (atau stok aktif 0). Endpoint yang sama menerima `?start=YYYY-MM-DD&end=YYYY-MM-DD` untuk mengembalikan sisa stok **per varian aktif** pada rentang tersebut (maksimal 366 hari). Hitung per hari **tanpa N+1**: tarik semua sewa beririsan dalam sebulan/rentang sekali, olah di PHP. Cache `file` 5 menit memakai kunci versi `availability:v:{product_id}` yang dinaikkan oleh `AvailabilityService::forgetProduct()`; kunci cache bulanan memuat versi itu. **Fase 3 wajib memanggil `forgetProduct()` untuk setiap produk pada sewa yang dibuat/diubah/dibatalkan/dikembalikan.**
+- Saat membuat/mengubah sewa, **validasi ulang di dalam DB transaction dengan `lockForUpdate`** (kunci baris `product_variants`) untuk mencegah double booking.
 
 ### 5.2 Dasar Bagi Hasil (base_amount)
 ```
@@ -267,7 +261,7 @@ Kasus pembulatan: base = 1.000.001 → referrer `floor(300.000,3)=300.000`, prep
 
 ## 6. Alur Bisnis End-to-End
 
-1. Pelanggan melihat katalog & kalender → kirim **Ajuan Sewa** (`booking_requests`) atau tombol WhatsApp.
+1. Pelanggan melihat katalog & kalender → kirim **Ajuan Sewa** (`booking_requests`) atau tombol WhatsApp. *(Fase 2: form landing tersimpan + ringkasan ajuan baru di dashboard admin; daftar/konversi ajuan dikerjakan pada Fase 3.)*
 2. Admin menindaklanjuti → ubah ajuan menjadi sewa (1 klik, data terisi otomatis). Admin menentukan **referrer** dan **penyiap**.
 3. Sewa `booked` → stok terkunci → **invoice** terbit (PDF).
 4. Pelanggan membayar DP/lunas → `payments` → **kwitansi otomatis** (PDF) → **transaksi income otomatis** → status invoice terupdate.

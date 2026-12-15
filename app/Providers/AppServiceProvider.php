@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
         Schema::defaultStringLength(191);
 
         Password::defaults(fn () => Password::min(10));
+
+        Carbon::setLocale(config('app.locale', 'id'));
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');

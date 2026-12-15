@@ -40,10 +40,16 @@
                         </span>
                     @endcan
                     @can('catalog.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Katalog</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 2</span>
-                        </span>
+                        <a href="{{ route('admin.catalog.products.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.catalog.products.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-gold-400"></span>
+                            Katalog Produk
+                        </a>
+                        <a href="{{ route('admin.catalog.categories.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.catalog.categories.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>
+                            Kategori
+                        </a>
                     @endcan
                     @can('rental.view')
                         <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
@@ -60,7 +66,7 @@
                     @can('booking_request.manage')
                         <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
                             <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Ajuan Sewa</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 2</span>
+                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 3</span>
                         </span>
                     @endcan
                 </div>

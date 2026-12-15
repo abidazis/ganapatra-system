@@ -8,11 +8,16 @@
         <title>@yield('title', ($companyName ?? 'Ganapatra').' — Sewa Kostum, Seragam & Atribut Paskibra')</title>
         <meta name="description" content="@yield('meta_description', 'Ganapatra menyewakan kostum, seragam, dan atribut paskibra untuk sekolah, instansi, dan komunitas. Cek ketersediaan dan ajukan sewa dengan mudah.')">
 
+        <link rel="canonical" href="{{ url()->current() }}">
+
         <meta property="og:type" content="website">
         <meta property="og:site_name" content="{{ $companyName ?? 'Ganapatra' }}">
         <meta property="og:title" content="@yield('title', ($companyName ?? 'Ganapatra').' — Sewa Kostum, Seragam & Atribut Paskibra')">
         <meta property="og:description" content="@yield('meta_description', 'Ganapatra menyewakan kostum, seragam, dan atribut paskibra untuk sekolah, instansi, dan komunitas.')">
         <meta property="og:url" content="{{ url()->current() }}">
+        @hasSection('og_image')
+            <meta property="og:image" content="@yield('og_image')">
+        @endif
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>

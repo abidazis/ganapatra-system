@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ImageService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,6 +39,24 @@ class Product extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(ProductVariant::class);
+    }
+
+    public function thumbnailUrl(): ?string
+    {
+        if (! $this->thumbnail_path) {
+            return null;
+        }
+
+        return app(ImageService::class)->url($this->thumbnail_path);
+    }
+
+    public function thumbnailThumbUrl(): ?string
+    {
+        if (! $this->thumbnail_path) {
+            return null;
+        }
+
+        return app(ImageService::class)->thumbUrl($this->thumbnail_path);
     }
 
     protected function casts(): array

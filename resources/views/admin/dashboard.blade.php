@@ -10,7 +10,7 @@
                 <p class="text-[10px] font-semibold uppercase tracking-[0.28em] text-gold-400">Selamat datang kembali</p>
                 <h2 class="mt-2 text-2xl font-semibold leading-tight sm:text-3xl">{{ $user->name }}</h2>
                 <p class="mt-3 max-w-xl text-sm leading-relaxed text-navy-200">
-                    Panel internal Ganapatra sudah siap. Modul operasional, keuangan, dan perhitungan V akan aktif bertahap sesuai fase pengerjaan.
+                    Katalog dan landing page sudah aktif. Ajuan sewa dari pengunjung masuk ke panel ini, dan modul operasional, keuangan, serta perhitungan V akan aktif bertahap sesuai fase.
                 </p>
                 <div class="mt-5 flex flex-wrap items-center gap-2 text-xs">
                     <span class="rounded-full bg-white/10 px-3 py-1 font-medium text-gold-300">{{ $roleLabel }}</span>
@@ -19,9 +19,13 @@
             </div>
 
             <div class="flex shrink-0 gap-3">
-                <a href="{{ route('landing.home') }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-gold-300">
+                @can('catalog.view')
+                    <a href="{{ route('admin.catalog.products.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-gold-300">
+                        Kelola katalog
+                    </a>
+                @endcan
+                <a href="{{ route('landing.home') }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20">
                     Lihat landing page
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h4m0 0v4m0-4L10 14M7 17h10a2 2 0 002-2V7" /></svg>
                 </a>
             </div>
         </div>
@@ -31,8 +35,8 @@
         @foreach ([
             ['label' => 'Sewa aktif', 'value' => '0', 'hint' => 'Aktif setelah Fase 3', 'accent' => 'bg-navy-900'],
             ['label' => 'Kembali ≤ 7 hari', 'value' => '0', 'hint' => 'Aktif setelah Fase 3', 'accent' => 'bg-gold-500'],
-            ['label' => 'Ajuan baru', 'value' => '0', 'hint' => 'Aktif setelah Fase 2', 'accent' => 'bg-brand-600'],
-            ['label' => 'Stok menipis', 'value' => '0', 'hint' => 'Aktif setelah Fase 2', 'accent' => 'bg-emerald-600'],
+            ['label' => 'Ajuan baru', 'value' => (string) $newBookingRequests, 'hint' => 'Ajuan masuk dari landing page', 'accent' => 'bg-brand-600'],
+            ['label' => 'Stok menipis', 'value' => (string) $lowStockCount, 'hint' => 'Varian aktif dengan stok ≤ '.config('ganapatra.catalog.low_stock_threshold', 2), 'accent' => 'bg-emerald-600'],
         ] as $card)
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div class="flex items-start justify-between">
@@ -49,29 +53,51 @@
         <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
             <div class="flex items-center justify-between">
                 <div>
-                    <h3 class="text-sm font-semibold text-navy-950">Fondasi sistem</h3>
-                    <p class="mt-1 text-xs text-slate-500">Yang sudah selesai pada Fase 1.</p>
+                    <h3 class="text-sm font-semibold text-navy-950">Ajuan sewa terbaru</h3>
+                    <p class="mt-1 text-xs text-slate-500">Masuk dari formulir landing page.</p>
                 </div>
-                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Siap</span>
+                @can('booking_request.manage')
+                    <span class="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">{{ $newBookingRequests }} baru</span>
+                @endcan
             </div>
 
-            <ul class="mt-5 grid gap-3 sm:grid-cols-2">
-                @foreach ([
-                    'Skema database lengkap',
-                    'Role & permission default',
-                    'Akun owner awal',
-                    'Kategori keuangan & kas',
-                    'Pengaturan default',
-                    'Layout admin & landing',
-                ] as $item)
-                    <li class="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-3 text-sm text-slate-700">
-                        <span class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" /></svg>
-                        </span>
-                        {{ $item }}
-                    </li>
-                @endforeach
-            </ul>
+            @if ($recentRequests->isNotEmpty())
+                <div class="mt-5 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-100 text-sm">
+                        <thead class="text-left text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            <tr>
+                                <th class="pb-2 pr-3">Pemohon</th>
+                                <th class="px-3 pb-2">Produk</th>
+                                <th class="px-3 pb-2">Tanggal</th>
+                                <th class="pb-2 pl-3">Masuk</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($recentRequests as $bookingRequest)
+                                <tr>
+                                    <td class="py-2.5 pr-3">
+                                        <p class="font-medium text-navy-950">{{ $bookingRequest->name }}</p>
+                                        <p class="text-xs text-slate-400">{{ $bookingRequest->phone }}</p>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-slate-600">{{ $bookingRequest->product?->name ?? '-' }}</td>
+                                    <td class="px-3 py-2.5 text-xs text-slate-500">
+                                        {{ $bookingRequest->start_date?->format('d M Y') }} — {{ $bookingRequest->end_date?->format('d M Y') }}
+                                    </td>
+                                    <td class="py-2.5 pl-3 text-xs text-slate-400">{{ $bookingRequest->created_at?->translatedFormat('d M Y H:i') }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <p class="mt-5 text-sm text-slate-400">
+                    @can('booking_request.manage')
+                        Belum ada ajuan sewa yang masuk.
+                    @else
+                        Daftar ajuan hanya tersedia untuk pengguna dengan akses pengelolaan ajuan.
+                    @endcan
+                </p>
+            @endif
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -79,8 +105,14 @@
             <p class="mt-1 text-xs text-slate-500">Pintasan yang tersedia saat ini.</p>
 
             <div class="mt-5 space-y-2">
-                <a href="{{ route('landing.home') }}" target="_blank" rel="noopener" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
-                    Landing page
+                @can('catalog.view')
+                    <a href="{{ route('admin.catalog.products.index') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
+                        Katalog produk
+                        <span class="text-slate-400">→</span>
+                    </a>
+                @endcan
+                <a href="{{ route('landing.catalog') }}" target="_blank" rel="noopener" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
+                    Katalog publik
                     <span class="text-slate-400">↗</span>
                 </a>
                 <a href="{{ route('profile.edit') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
