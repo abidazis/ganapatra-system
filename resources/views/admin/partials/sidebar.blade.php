@@ -34,10 +34,11 @@
                 <p class="px-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-navy-400">Operasional</p>
                 <div class="mt-2 space-y-1">
                     @can('rental.schedule.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Jadwal Sewa</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 3</span>
-                        </span>
+                        <a href="{{ route('admin.schedule.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.schedule.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-gold-400"></span>
+                            Jadwal Sewa
+                        </a>
                     @endcan
                     @can('catalog.view')
                         <a href="{{ route('admin.catalog.products.index') }}"
@@ -52,22 +53,25 @@
                         </a>
                     @endcan
                     @can('rental.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Penyewaan</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 3</span>
-                        </span>
+                        <a href="{{ route('admin.rentals.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.rentals.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-gold-400"></span>
+                            Penyewaan
+                        </a>
                     @endcan
                     @can('customer.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Pelanggan</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 3</span>
-                        </span>
+                        <a href="{{ route('admin.customers.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.customers.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>
+                            Pelanggan
+                        </a>
                     @endcan
                     @can('booking_request.manage')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Ajuan Sewa</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 3</span>
-                        </span>
+                        <a href="{{ route('admin.booking-requests.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.booking-requests.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>
+                            Ajuan Sewa
+                        </a>
                     @endcan
                 </div>
             </div>
@@ -84,10 +88,11 @@
                         </span>
                     @endcan
                     @can('invoice.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Invoice &amp; Pembayaran</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 4</span>
-                        </span>
+                        <a href="{{ route('admin.invoices.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.invoices.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-gold-400"></span>
+                            Invoice &amp; Pembayaran
+                        </a>
                     @endcan
                     @can('transaction.view')
                         <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">

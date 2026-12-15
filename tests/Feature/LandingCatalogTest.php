@@ -88,6 +88,8 @@ class LandingCatalogTest extends TestCase
     public function test_catalog_date_filter_uses_per_day_minimum_stock(): void
     {
         Setting::set('rental.buffer_days', 0);
+        Setting::set('rental.default_lead_days', 0);
+        Setting::set('rental.default_return_days', 0);
 
         $available = $this->makeProduct(['name' => 'Produk Tersedia Rentang']);
         $availableVariant = $this->makeVariant($available, ['stock_total' => 2]);
@@ -113,24 +115,34 @@ class LandingCatalogTest extends TestCase
         $this->assertTrue($response->viewData('dateFilterApplied'));
     }
 
-    public function test_catalog_date_filter_respects_buffer_days(): void
+    public function test_catalog_date_filter_applies_buffer_only_after_return_date(): void
     {
         Setting::set('rental.buffer_days', 1);
+        Setting::set('rental.default_lead_days', 0);
+        Setting::set('rental.default_return_days', 0);
 
         $product = $this->makeProduct(['name' => 'Produk Buffer Katalog']);
-        $variant = $this->makeVariant($product, ['stock_total' => 2]);
+        $variant = $this->makeVariant($product, ['stock_total' => 1]);
 
         $today = CarbonImmutable::today();
         $this->makeBooking($variant, 1, $today->addDays(2), $today->addDays(2));
-        $this->makeBooking($variant, 1, $today->addDays(4), $today->addDays(4));
 
-        $response = $this->get(route('landing.catalog', [
+        // Buffer sesudah tanggal selesai: hari +3 diblokir.
+        $after = $this->get(route('landing.catalog', [
             'start_date' => $today->addDays(3)->toDateString(),
             'end_date' => $today->addDays(3)->toDateString(),
         ]));
+        $after->assertOk();
+        $after->assertDontSee('Produk Buffer Katalog');
 
-        $response->assertOk();
-        $response->assertDontSee('Produk Buffer Katalog');
+        // Tidak ada buffer sebelum tanggal mulai sewa: acara hari ini (jendela today..today+1)
+        // tidak bentrok dengan sewa yang mulai today+2.
+        $before = $this->get(route('landing.catalog', [
+            'start_date' => $today->toDateString(),
+            'end_date' => $today->toDateString(),
+        ]));
+        $before->assertOk();
+        $before->assertSee('Produk Buffer Katalog');
     }
 
     public function test_catalog_validates_date_filter_range(): void
@@ -156,7 +168,8 @@ class LandingCatalogTest extends TestCase
         $detail->assertOk();
         $detail->assertSee('Kostum Detail Uji');
         $detail->assertSee('DETAIL-L');
-        $detail->assertSee('Kalender ketersediaan');
+        $detail->assertSee('Ketersediaan untuk tanggal acara');
+        $detail->assertSee('Barang dikirim sekitar H-4 dan dikembalikan maksimal H+2 setelah acara.');
         $detail->assertSee('Ajukan penyewaan Kostum Detail Uji');
 
         $month = $today->format('Y-m');
@@ -178,6 +191,7 @@ class LandingCatalogTest extends TestCase
 
         $rangeResponse = $this->getJson(route('api.products.availability', $product->slug).'?start='.$today->toDateString().'&end='.$today->toDateString());
         $rangeResponse->assertOk();
+        $rangeResponse->assertJsonPath('basis', 'event_dates');
         $rangeResponse->assertJsonPath('product.slug', $product->slug);
         $rangeResponse->assertJsonPath('variants.0.id', $variant->id);
         $rangeResponse->assertJsonPath('variants.0.sku', 'DETAIL-L');

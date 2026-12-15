@@ -17,9 +17,9 @@ class SeederTest extends TestCase
 
         $this->assertDatabaseCount('roles', 5);
         $this->assertDatabaseCount('permissions', 30);
-        $this->assertDatabaseCount('finance_categories', 9);
+        $this->assertDatabaseCount('finance_categories', 11);
         $this->assertDatabaseCount('cash_accounts', 2);
-        $this->assertDatabaseCount('settings', 19);
+        $this->assertDatabaseCount('settings', 23);
 
         $this->assertDatabaseHas('roles', ['name' => 'owner']);
         $this->assertDatabaseHas('roles', ['name' => 'admin_operasional']);
@@ -29,6 +29,8 @@ class SeederTest extends TestCase
 
         $this->assertDatabaseHas('finance_categories', ['name' => 'Pembayaran V Pengurus', 'type' => 'expense']);
         $this->assertDatabaseHas('finance_categories', ['name' => 'Pendapatan Sewa', 'type' => 'income']);
+        $this->assertDatabaseHas('finance_categories', ['name' => 'Deposit Diterima (Titipan)', 'type' => 'income', 'affects_profit' => false]);
+        $this->assertDatabaseHas('finance_categories', ['name' => 'Deposit Dikembalikan/Dipakai', 'type' => 'expense', 'affects_profit' => false]);
 
         $this->assertTrue(User::factory()->create()->assignRole('staf_gudang')->can('catalog.stock.manage'));
         $this->assertFalse(User::factory()->create()->assignRole('staf_gudang')->can('catalog.manage'));
@@ -48,7 +50,11 @@ class SeederTest extends TestCase
         $this->assertSame(30, Setting::get('share.pct_referrer'));
         $this->assertSame(20, Setting::get('share.pct_preparer'));
         $this->assertSame(50, Setting::get('share.pct_kas'));
-        $this->assertSame(1, Setting::get('rental.buffer_days'));
+        $this->assertSame(0, Setting::get('rental.buffer_days'));
+        $this->assertSame(14, Setting::get('rental.max_days'));
+        $this->assertSame(4, Setting::get('rental.default_lead_days'));
+        $this->assertSame(2, Setting::get('rental.default_return_days'));
+        $this->assertSame('per_package', Setting::get('rental.pricing_mode'));
         $this->assertSame('kas_umum', Setting::get('share.penalty_policy'));
         $this->assertSame('Ganapatra', Setting::get('company.name'));
     }

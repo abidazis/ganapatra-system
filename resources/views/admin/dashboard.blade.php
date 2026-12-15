@@ -31,10 +31,11 @@
         </div>
     </section>
 
-    <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         @foreach ([
-            ['label' => 'Sewa aktif', 'value' => '0', 'hint' => 'Aktif setelah Fase 3', 'accent' => 'bg-navy-900'],
-            ['label' => 'Kembali ≤ 7 hari', 'value' => '0', 'hint' => 'Aktif setelah Fase 3', 'accent' => 'bg-gold-500'],
+            ['label' => 'Sewa aktif', 'value' => (string) $activeRentals, 'hint' => 'Status dipesan & dikirim/diserahkan', 'accent' => 'bg-navy-900'],
+            ['label' => 'Kirim ≤ 7 hari', 'value' => (string) $sendDueCount, 'hint' => 'Dipesan dengan tanggal kirim ≤ 7 hari lagi', 'accent' => 'bg-sky-600'],
+            ['label' => 'Kembali ≤ 7 hari', 'value' => (string) $returnDueCount, 'hint' => 'Dikirim/diserahkan dengan batas kembali ≤ 7 hari', 'accent' => 'bg-gold-500'],
             ['label' => 'Ajuan baru', 'value' => (string) $newBookingRequests, 'hint' => 'Ajuan masuk dari landing page', 'accent' => 'bg-brand-600'],
             ['label' => 'Stok menipis', 'value' => (string) $lowStockCount, 'hint' => 'Varian aktif dengan stok ≤ '.config('ganapatra.catalog.low_stock_threshold', 2), 'accent' => 'bg-emerald-600'],
         ] as $card)
@@ -105,6 +106,24 @@
             <p class="mt-1 text-xs text-slate-500">Pintasan yang tersedia saat ini.</p>
 
             <div class="mt-5 space-y-2">
+                @can('rental.schedule.view')
+                    <a href="{{ route('admin.schedule.index') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
+                        Jadwal sewa
+                        <span class="text-slate-400">→</span>
+                    </a>
+                @endcan
+                @can('rental.view')
+                    <a href="{{ route('admin.rentals.index') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
+                        Penyewaan
+                        <span class="text-slate-400">→</span>
+                    </a>
+                @endcan
+                @can('customer.view')
+                    <a href="{{ route('admin.customers.index') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
+                        Pelanggan
+                        <span class="text-slate-400">→</span>
+                    </a>
+                @endcan
                 @can('catalog.view')
                     <a href="{{ route('admin.catalog.products.index') }}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-700 transition hover:border-navy-200 hover:bg-slate-50">
                         Katalog produk

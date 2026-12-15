@@ -4,13 +4,19 @@ namespace Tests\Concerns;
 
 use App\Enums\CategoryType;
 use App\Enums\RentalStatus;
+use App\Models\CashAccount;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Rental;
 use App\Models\RentalItem;
+use App\Models\User;
 use Carbon\CarbonInterface;
+use Database\Seeders\CashAccountSeeder;
+use Database\Seeders\FinanceCategorySeeder;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Str;
 
 trait InteractsWithCatalogData
@@ -104,11 +110,54 @@ trait InteractsWithCatalogData
         $rental = $this->makeRental([
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
+            'event_start_date' => $start->toDateString(),
+            'event_end_date' => $end->toDateString(),
             'status' => $status,
         ]);
 
         $this->addRentalItem($rental, $variant, $qty);
 
         return $rental;
+    }
+
+    protected function seedRoles(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+    }
+
+    protected function makeUserWithRole(string $role): User
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    protected function seedFinanceMasterData(): void
+    {
+        $this->seed(FinanceCategorySeeder::class);
+        $this->seed(CashAccountSeeder::class);
+    }
+
+    protected function makeCashAccount(array $attributes = []): CashAccount
+    {
+        return CashAccount::query()->create(array_merge([
+            'name' => 'Kas Uji '.Str::random(4),
+            'type' => 'cash',
+            'opening_balance' => 0,
+            'is_active' => true,
+        ], $attributes));
+    }
+
+    protected function makeMember(string $name = 'Pengurus Uji'): Member
+    {
+        $user = $this->makeUserWithRole('pengurus');
+
+        return Member::query()->create([
+            'user_id' => $user->id,
+            'name' => $name,
+            'position' => 'Penyiap',
+            'is_active' => true,
+        ]);
     }
 }

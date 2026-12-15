@@ -92,7 +92,7 @@
                         <div>
                             <p class="text-[10px] uppercase tracking-[0.2em] text-navy-300">Mulai dari</p>
                             @if ($lowestPrice > 0)
-                                <p class="mt-1 text-lg font-semibold">{{ rupiah($lowestPrice) }} <span class="text-xs font-normal text-navy-300">/ hari</span></p>
+                                <p class="mt-1 text-lg font-semibold">{{ rupiah($lowestPrice) }} <span class="text-xs font-normal text-navy-300">{{ ($pricingMode ?? 'per_package') === 'per_day' ? '/ hari' : '/ paket' }}</span></p>
                             @else
                                 <p class="mt-1 text-lg font-semibold">Hubungi kami</p>
                             @endif

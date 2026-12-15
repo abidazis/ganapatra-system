@@ -69,8 +69,8 @@
 
                 <div class="mt-5 flex flex-wrap items-end gap-x-8 gap-y-3">
                     <div>
-                        <p class="text-[10px] uppercase tracking-[0.18em] text-slate-400">Harga sewa</p>
-                        <p class="text-2xl font-semibold text-navy-950">{{ rupiah($product->price_per_day) }}<span class="text-sm font-normal text-slate-400"> / hari</span></p>
+                        <p class="text-[10px] uppercase tracking-[0.18em] text-slate-400">{{ $pricingMode === 'per_day' ? 'Harga per hari' : 'Harga per paket' }}</p>
+                        <p class="text-2xl font-semibold text-navy-950">{{ rupiah($product->price_per_day) }}<span class="text-sm font-normal text-slate-400"> {{ $pricingMode === 'per_day' ? '/ hari' : '/ paket' }}</span></p>
                     </div>
                     <div>
                         <p class="text-[10px] uppercase tracking-[0.18em] text-slate-400">Deposit</p>
@@ -90,7 +90,10 @@
 
                 <div class="mt-8 rounded-2xl border border-navy-100 bg-white p-5">
                     <div class="flex items-center justify-between gap-3">
-                        <h2 class="text-sm font-semibold text-navy-950">Kalender ketersediaan</h2>
+                        <div>
+                            <h2 class="text-sm font-semibold text-navy-950">Ketersediaan untuk tanggal acara</h2>
+                            <p class="mt-0.5 text-[11px] text-slate-500">Barang dikirim sekitar H-{{ $rentalLeadDays }} dan dikembalikan maksimal H+{{ $rentalReturnDays }} setelah acara.</p>
+                        </div>
                         <div class="flex items-center gap-3 text-[10px] text-slate-500">
                             <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-400"></span> Tersedia</span>
                             <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-amber-400"></span> Terbatas</span>
@@ -134,7 +137,7 @@
 
                 <div class="mt-6">
                     <h2 class="text-sm font-semibold text-navy-950">Pilih ukuran</h2>
-                    <p class="mt-1 text-xs text-slate-500">Pilih tanggal pada formulir di bawah untuk melihat sisa stok per ukuran.</p>
+                    <p class="mt-1 text-xs text-slate-500">Pilih tanggal acara pada formulir di bawah untuk melihat sisa stok per ukuran. Barang dikirim sekitar H-{{ $rentalLeadDays }} dan dikembalikan maksimal H+{{ $rentalReturnDays }} setelah acara.</p>
                     <div class="mt-3 overflow-hidden rounded-2xl border border-navy-100 bg-white">
                         <table class="min-w-full divide-y divide-slate-100 text-sm">
                             <thead class="bg-slate-50 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -222,18 +225,19 @@
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
-                            <label for="start_date" class="block text-sm font-medium text-navy-800">Tanggal mulai <span class="text-brand-600">*</span></label>
+                            <label for="start_date" class="block text-sm font-medium text-navy-800">Tanggal acara (mulai) <span class="text-brand-600">*</span></label>
                             <input id="start_date" name="start_date" type="date" required x-model="startDate" @change="checkRange()"
                                    min="{{ now()->toDateString() }}" value="{{ old('start_date') }}"
                                    class="mt-1.5 w-full rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-navy-500 focus:ring-navy-500">
                         </div>
                         <div>
-                            <label for="end_date" class="block text-sm font-medium text-navy-800">Tanggal selesai <span class="text-brand-600">*</span></label>
+                            <label for="end_date" class="block text-sm font-medium text-navy-800">Tanggal acara (selesai) <span class="text-brand-600">*</span></label>
                             <input id="end_date" name="end_date" type="date" required x-model="endDate" @change="checkRange()"
                                    :min="startDate || '{{ now()->toDateString() }}'" value="{{ old('end_date') }}"
                                    class="mt-1.5 w-full rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-navy-500 focus:ring-navy-500">
                         </div>
                     </div>
+                    <p class="-mt-2 text-xs leading-relaxed text-slate-500">Barang dikirim sekitar H-{{ $rentalLeadDays }} dan dikembalikan maksimal H+{{ $rentalReturnDays }} setelah acara. Ketersediaan dihitung untuk masa sewa tersebut.</p>
 
                     <div class="rounded-2xl border border-navy-100 bg-navy-50/60 p-4">
                         <div class="flex items-center justify-between gap-3">
@@ -308,7 +312,7 @@
                             <dd class="font-medium">{{ $product->category?->name ?? '-' }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
-                            <dt class="text-navy-300">Harga / hari</dt>
+                            <dt class="text-navy-300">{{ $pricingMode === 'per_day' ? 'Harga / hari' : 'Harga / paket' }}</dt>
                             <dd class="font-medium">{{ rupiah($product->price_per_day) }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
@@ -325,7 +329,8 @@
                 <div class="rounded-3xl border border-navy-100 bg-white p-6 text-sm leading-relaxed text-slate-600">
                     <p class="font-semibold text-navy-950">Catatan penyewaan</p>
                     <ul class="mt-3 list-inside list-disc space-y-1.5">
-                        <li>Harga dihitung per hari sesuai tanggal mulai dan selesai.</li>
+                        <li>{{ $pricingMode === 'per_day' ? 'Harga dihitung per hari selama tanggal acara.' : 'Harga dihitung per paket penyewaan.' }}</li>
+                        <li>Barang dikirim sekitar H-{{ $rentalLeadDays }} dan dikembalikan maksimal H+{{ $rentalReturnDays }} setelah acara.</li>
                         <li>Deposit dikembalikan setelah atribut kembali dalam kondisi baik.</li>
                         <li>Keterlambatan pengembalian dikenakan denda harian.</li>
                         <li>Ajuan belum mengunci stok sampai dikonfirmasi oleh tim.</li>

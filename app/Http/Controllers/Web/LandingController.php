@@ -75,7 +75,7 @@ class LandingController extends Controller
                 $productIds,
                 CarbonImmutable::parse($startDate),
                 CarbonImmutable::parse($endDate),
-            );
+            ); // start_date/end_date pada filter katalog = tanggal acara.
 
             $query->whereIn('id', $availableIds === [] ? [0] : $availableIds);
         }
@@ -128,6 +128,9 @@ class LandingController extends Controller
             'address' => Setting::get('company.address', ''),
             'email' => Setting::get('company.email', ''),
             'phone' => Setting::get('company.phone', ''),
+            'pricingMode' => (string) Setting::get('rental.pricing_mode', 'per_package'),
+            'rentalLeadDays' => $this->availability->leadDays(),
+            'rentalReturnDays' => $this->availability->returnDays(),
         ];
     }
 }

@@ -23,6 +23,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'reference_id',
     'is_system',
     'created_by',
+    'voided_at',
+    'voided_by',
+    'void_reason',
 ])]
 class Transaction extends Model
 {
@@ -58,6 +61,21 @@ class Transaction extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function voidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
+    }
+
+    public function scopeNotVoided($query)
+    {
+        return $query->whereNull('voided_at');
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
     protected function casts(): array
     {
         return [
@@ -65,6 +83,7 @@ class Transaction extends Model
             'type' => TransactionType::class,
             'amount' => 'integer',
             'is_system' => 'boolean',
+            'voided_at' => 'datetime',
         ];
     }
 }

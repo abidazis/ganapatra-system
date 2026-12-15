@@ -11,9 +11,13 @@ class SettingSeeder extends Seeder
      * @var array<string, mixed>
      */
     private array $defaults = [
-        'rental.buffer_days' => 1,
+        'rental.buffer_days' => 0,
         'rental.late_fee_policy' => 'per_day_per_qty',
         'rental.dp_min_percent' => 30,
+        'rental.max_days' => 14,
+        'rental.default_lead_days' => 4,
+        'rental.default_return_days' => 2,
+        'rental.pricing_mode' => 'per_package',
         'share.pct_referrer' => 30,
         'share.pct_preparer' => 20,
         'share.pct_kas' => 50,

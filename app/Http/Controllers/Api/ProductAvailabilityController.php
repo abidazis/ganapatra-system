@@ -47,9 +47,10 @@ class ProductAvailabilityController extends Controller
                     'slug' => $product->slug,
                     'name' => $product->name,
                 ],
+                'basis' => 'event_dates',
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
-                'variants' => $availability->getVariantAvailabilityDetails($product, $start, $end),
+                'variants' => $availability->getEventAvailabilityDetails($product, $start, $end),
             ]);
         }
 

@@ -8,6 +8,7 @@ enum PaymentMethod: string
     case Transfer = 'transfer';
     case Qris = 'qris';
     case Other = 'other';
+    case Deposit = 'deposit';
 
     public function label(): string
     {
@@ -16,6 +17,7 @@ enum PaymentMethod: string
             self::Transfer => 'Transfer',
             self::Qris => 'QRIS',
             self::Other => 'Lainnya',
+            self::Deposit => 'Deposit',
         };
     }
 }

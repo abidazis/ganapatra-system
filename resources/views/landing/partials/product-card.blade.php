@@ -29,7 +29,7 @@
         <div class="mt-4 flex items-end justify-between gap-3 border-t border-slate-100 pt-4">
             <div>
                 <p class="text-[10px] uppercase tracking-[0.16em] text-slate-400">Mulai</p>
-                <p class="text-base font-semibold text-navy-950">{{ rupiah($product->price_per_day) }}<span class="text-xs font-normal text-slate-400"> / hari</span></p>
+                <p class="text-base font-semibold text-navy-950">{{ rupiah($product->price_per_day) }}<span class="text-xs font-normal text-slate-400"> {{ ($pricingMode ?? 'per_package') === 'per_day' ? '/ hari' : '/ paket' }}</span></p>
             </div>
             <div class="text-right">
                 @if (($dateFilterApplied ?? false))

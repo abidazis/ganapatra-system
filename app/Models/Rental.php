@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'customer_id',
     'start_date',
     'end_date',
+    'event_start_date',
+    'event_end_date',
+    'pricing_mode',
     'status',
     'subtotal',
     'discount',
@@ -27,6 +30,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'source',
     'booking_request_id',
     'created_by',
+    'picked_up_at',
+    'picked_up_by',
+    'cancelled_at',
+    'cancel_reason',
 ])]
 class Rental extends Model
 {
@@ -47,6 +54,11 @@ class Rental extends Model
         return $this->hasMany(RentalReturn::class);
     }
 
+    public function latestReturn(): HasOne
+    {
+        return $this->hasOne(RentalReturn::class)->latestOfMany();
+    }
+
     public function bookingRequest(): BelongsTo
     {
         return $this->belongsTo(BookingRequest::class);
@@ -55,6 +67,11 @@ class Rental extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function pickedUpBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'picked_up_by');
     }
 
     public function members(): HasMany
@@ -77,11 +94,23 @@ class Rental extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
+    public function depositMovements(): HasMany
+    {
+        return $this->hasMany(DepositMovement::class);
+    }
+
     protected function casts(): array
     {
         return [
             'start_date' => 'date',
             'end_date' => 'date',
+            'event_start_date' => 'date',
+            'event_end_date' => 'date',
             'status' => RentalStatus::class,
             'source' => RentalSource::class,
             'subtotal' => 'integer',
@@ -90,6 +119,8 @@ class Rental extends Model
             'penalty_total' => 'integer',
             'grand_total' => 'integer',
             'paid_total' => 'integer',
+            'picked_up_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 }

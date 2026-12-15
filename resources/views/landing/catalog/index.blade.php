@@ -27,12 +27,12 @@
                     </select>
                 </div>
                 <div class="lg:col-span-2">
-                    <label for="start_date" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Tanggal mulai</label>
+                    <label for="start_date" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Acara mulai</label>
                     <input id="start_date" name="start_date" type="date" value="{{ $filters['start_date'] }}" min="{{ now()->toDateString() }}"
                            class="mt-2 w-full rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-navy-500 focus:ring-navy-500">
                 </div>
                 <div class="lg:col-span-2">
-                    <label for="end_date" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Tanggal selesai</label>
+                    <label for="end_date" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Acara selesai</label>
                     <input id="end_date" name="end_date" type="date" value="{{ $filters['end_date'] }}" min="{{ $filters['start_date'] ?: now()->toDateString() }}"
                            class="mt-2 w-full rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-navy-500 focus:ring-navy-500">
                 </div>
@@ -56,7 +56,7 @@
 
             @if ($dateFilterApplied)
                 <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    Menampilkan produk yang tersedia untuk tanggal {{ \Carbon\Carbon::parse($filters['start_date'])->translatedFormat('d M Y') }} — {{ \Carbon\Carbon::parse($filters['end_date'])->translatedFormat('d M Y') }}.
+                    Menampilkan produk yang tersedia untuk tanggal acara {{ \Carbon\Carbon::parse($filters['start_date'])->translatedFormat('d M Y') }} — {{ \Carbon\Carbon::parse($filters['end_date'])->translatedFormat('d M Y') }}. Barang dikirim sekitar H-{{ $rentalLeadDays }} dan dikembalikan maksimal H+{{ $rentalReturnDays }} setelah acara.
                 </div>
             @endif
         </div>

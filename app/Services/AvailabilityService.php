@@ -20,51 +20,77 @@ class AvailabilityService
 
     public function bufferDays(): int
     {
-        return max(0, (int) Setting::get('rental.buffer_days', 1));
+        return max(0, (int) Setting::get('rental.buffer_days', 0));
+    }
+
+    public function leadDays(): int
+    {
+        return max(0, (int) Setting::get('rental.default_lead_days', 4));
+    }
+
+    public function returnDays(): int
+    {
+        return max(0, (int) Setting::get('rental.default_return_days', 2));
     }
 
     /**
-     * Sisa stok minimum per varian aktif pada rentang tanggal.
+     * Jendela pendudukan stok untuk sewa yang acaranya [eventStart, eventEnd]:
+     * tanggal kirim = eventStart - lead, batas kembali = eventEnd + return,
+     * ditambah buffer sesudah batas kembali.
      *
-     * Rumus: min untuk setiap hari d dalam [start, end] dari
-     * (stock_total - SUM(qty sewa booked/picked_up yang efektif mencakup d)).
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function eventOccupancyWindow(CarbonInterface $eventStart, CarbonInterface $eventEnd): array
+    {
+        $start = $this->toDate($eventStart)->subDays($this->leadDays());
+        $end = $this->toDate($eventEnd)->addDays($this->returnDays() + $this->bufferDays());
+
+        return [$start, $end];
+    }
+
+    /**
+     * Sisa stok minimum per varian aktif bila acara berlangsung pada rentang tanggal acara.
      *
      * @return array<int, int> variant_id => sisa stok minimum
      */
-    public function getVariantAvailability(Product $product, CarbonInterface $startDate, CarbonInterface $endDate): array
+    public function getEventAvailability(Product $product, CarbonInterface $eventStart, CarbonInterface $eventEnd): array
     {
-        $start = $this->toDate($startDate);
-        $end = $this->toDate($endDate);
-
-        if ($end->lt($start)) {
-            return [];
-        }
-
-        $variants = $product->variants()->where('is_active', true)->get();
-
-        if ($variants->isEmpty()) {
-            return [];
-        }
-
-        return $this->computeVariantAvailability($variants, $start, $end);
-    }
-
-    /**
-     * Detail ketersediaan tiap varian aktif untuk rentang tanggal (halaman detail produk).
-     *
-     * @return list<array{id: int, size: string|null, color: string|null, sku: string, stock_total: int, available: int}>
-     */
-    public function getVariantAvailabilityDetails(Product $product, CarbonInterface $startDate, CarbonInterface $endDate): array
-    {
-        $start = $this->toDate($startDate);
-        $end = $this->toDate($endDate);
+        $start = $this->toDate($eventStart);
+        $end = $this->toDate($eventEnd);
 
         if ($end->lt($start)) {
             return [];
         }
 
         $variants = $product->variants()->where('is_active', true)->orderBy('id')->get();
-        $availability = $this->computeVariantAvailability($variants, $start, $end);
+
+        if ($variants->isEmpty()) {
+            return [];
+        }
+
+        [$windowStart, $windowEnd] = $this->eventOccupancyWindow($start, $end);
+
+        return $this->computeVariantAvailability($variants, $windowStart, $windowEnd);
+    }
+
+    /**
+     * Detail ketersediaan tiap varian aktif untuk tanggal acara (halaman detail produk).
+     * Ketersediaan dihitung dari jendela masa sewa hasil perluasan tanggal acara.
+     *
+     * @return list<array{id: int, size: string|null, color: string|null, sku: string, stock_total: int, available: int}>
+     */
+    public function getEventAvailabilityDetails(Product $product, CarbonInterface $eventStart, CarbonInterface $eventEnd): array
+    {
+        $start = $this->toDate($eventStart);
+        $end = $this->toDate($eventEnd);
+
+        if ($end->lt($start)) {
+            return [];
+        }
+
+        $variants = $product->variants()->where('is_active', true)->orderBy('id')->get();
+        [$windowStart, $windowEnd] = $this->eventOccupancyWindow($start, $end);
+        $availability = $this->computeVariantAvailability($variants, $windowStart, $windowEnd);
 
         return $variants->map(fn (ProductVariant $variant): array => [
             'id' => $variant->id,
@@ -77,7 +103,41 @@ class AvailabilityService
     }
 
     /**
+     * Sisa stok minimum per varian untuk masa sewa aktual [start_date, end_date].
+     * Sewa baru akan menempati [start_date, end_date + buffer].
+     *
+     * @param  list<int>  $variantIds
+     * @return array<int, int> variant_id => sisa stok minimum
+     */
+    public function getRentalPeriodAvailability(array $variantIds, CarbonInterface $startDate, CarbonInterface $endDate, ?int $ignoreRentalId = null): array
+    {
+        $start = $this->toDate($startDate);
+        $end = $this->toDate($endDate);
+
+        if ($end->lt($start) || $variantIds === []) {
+            return [];
+        }
+
+        $variants = ProductVariant::query()
+            ->whereIn('id', array_values(array_unique(array_map('intval', $variantIds))))
+            ->orderBy('id')
+            ->get();
+
+        if ($variants->isEmpty()) {
+            return [];
+        }
+
+        return $this->computeVariantAvailability(
+            $variants,
+            $start,
+            $end->addDays($this->bufferDays()),
+            $ignoreRentalId,
+        );
+    }
+
+    /**
      * Ketersediaan agregat per hari dalam satu bulan untuk kalender produk.
+     * Tanggal D pada kalender berarti ketersediaan bila acara jatuh pada tanggal D.
      *
      * Status: available bila seluruh stok bebas, limited bila sebagian terpakai,
      * full bila tidak ada unit tersisa.
@@ -104,22 +164,33 @@ class AvailabilityService
         $monthEnd = $monthStart->endOfMonth()->startOfDay();
         $version = $this->version($product->id);
         $buffer = $this->bufferDays();
-        $cacheKey = "availability:{$product->id}:v{$version}:b{$buffer}:{$month}";
+        $lead = $this->leadDays();
+        $return = $this->returnDays();
+        $cacheKey = "availability:{$product->id}:v{$version}:b{$buffer}:l{$lead}:r{$return}:{$month}";
 
-        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($product, $monthStart, $monthEnd, $month): array {
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($product, $monthStart, $monthEnd, $month, $lead, $return, $buffer): array {
             $variants = $product->variants()->where('is_active', true)->get();
             $totalStock = (int) $variants->sum('stock_total');
+
+            $loadStart = $monthStart->subDays($lead);
+            $loadEnd = $monthEnd->addDays($return + $buffer);
             $bookings = $variants->isEmpty()
                 ? collect()
-                : $this->loadBookings($variants->pluck('id')->all(), $monthStart, $monthEnd);
+                : $this->loadBookings($variants->pluck('id')->all(), $loadStart, $loadEnd);
 
             $days = [];
             $cursor = $monthStart->copy();
 
             while ($cursor->lte($monthEnd)) {
                 $date = $cursor->toDateString();
-                $used = $this->usedQuantityOnDate($bookings, $date);
-                $remaining = max(0, $totalStock - $used);
+                $windowStart = $cursor->subDays($lead);
+                $windowEnd = $cursor->addDays($return + $buffer);
+                $dayBookings = $bookings->filter(
+                    fn (object $booking): bool => $booking->block_start <= $windowEnd->toDateString()
+                        && $booking->block_end >= $windowStart->toDateString(),
+                );
+
+                $remaining = $this->minimumRemainingOnRange($dayBookings, $windowStart, $windowEnd, $totalStock);
 
                 if ($totalStock <= 0 || $remaining <= 0) {
                     $status = AvailabilityStatus::Full->value;
@@ -148,8 +219,8 @@ class AvailabilityService
     }
 
     /**
-     * Pastikan stok mencukupi untuk seluruh item pada rentang tanggal.
-     * Wajib dipanggil di dalam transaksi DB; baris varian dikunci dengan lockForUpdate.
+     * Pastikan stok mencukupi untuk seluruh item pada masa sewa aktual [start_date, end_date].
+     * Wajib dipanggil di dalam transaksi DB; baris varian dikunci berurutan id naik.
      *
      * @param  array<int|string, int|array{variant_id?: int|string, id?: int|string, qty?: int|string}|int>  $items
      *
@@ -168,15 +239,24 @@ class AvailabilityService
 
         if ($end->lt($start)) {
             throw ValidationException::withMessages([
-                'end_date' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
+                'end_date' => 'Batas kembali harus sama dengan atau setelah tanggal kirim.',
             ]);
         }
 
         $variants = ProductVariant::query()
             ->whereIn('id', array_keys($requested))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy('id');
+
+        $existingVariantIds = $ignoreRentalId !== null
+            ? RentalItem::query()
+                ->where('rental_id', $ignoreRentalId)
+                ->pluck('product_variant_id')
+                ->map(fn ($id): int => (int) $id)
+                ->all()
+            : [];
 
         foreach ($requested as $variantId => $qty) {
             $variant = $variants->get($variantId);
@@ -187,14 +267,19 @@ class AvailabilityService
                 ]);
             }
 
-            if (! $variant->is_active) {
+            if (! $variant->is_active && ! in_array((int) $variant->id, $existingVariantIds, true)) {
                 throw ValidationException::withMessages([
                     'items' => "Varian {$variant->sku} sedang nonaktif.",
                 ]);
             }
         }
 
-        $availability = $this->computeVariantAvailability($variants->values(), $start, $end, $ignoreRentalId);
+        $availability = $this->computeVariantAvailability(
+            $variants->values(),
+            $start,
+            $end->addDays($this->bufferDays()),
+            $ignoreRentalId,
+        );
 
         foreach ($requested as $variantId => $qty) {
             $variant = $variants->get($variantId);
@@ -202,26 +287,27 @@ class AvailabilityService
 
             if ($qty > $available) {
                 throw ValidationException::withMessages([
-                    'items' => "Stok varian {$variant->sku} tidak mencukupi untuk tanggal yang dipilih (tersisa {$available}).",
+                    'items' => "Stok varian {$variant->sku} tidak mencukupi untuk tanggal yang dipilih (sisa minimum {$available}).",
                 ]);
             }
         }
     }
 
     /**
-     * ID produk yang memiliki setidaknya satu varian aktif dengan stok tersedia >= 1 pada rentang tanggal.
+     * ID produk yang memiliki setidaknya satu varian aktif dengan stok tersedia >= 1
+     * bila acara berlangsung pada rentang tanggal acara.
      *
      * @param  list<int>  $productIds
      * @return list<int>
      */
-    public function availableProductIds(array $productIds, CarbonInterface $startDate, CarbonInterface $endDate): array
+    public function availableProductIds(array $productIds, CarbonInterface $eventStart, CarbonInterface $eventEnd): array
     {
         if ($productIds === []) {
             return [];
         }
 
-        $start = $this->toDate($startDate);
-        $end = $this->toDate($endDate);
+        $start = $this->toDate($eventStart);
+        $end = $this->toDate($eventEnd);
 
         if ($end->lt($start)) {
             return [];
@@ -230,13 +316,15 @@ class AvailabilityService
         $variants = ProductVariant::query()
             ->whereIn('product_id', $productIds)
             ->where('is_active', true)
+            ->orderBy('id')
             ->get();
 
         if ($variants->isEmpty()) {
             return [];
         }
 
-        $availability = $this->computeVariantAvailability($variants, $start, $end);
+        [$windowStart, $windowEnd] = $this->eventOccupancyWindow($start, $end);
+        $availability = $this->computeVariantAvailability($variants, $windowStart, $windowEnd);
         $availableProductIds = [];
 
         foreach ($variants as $variant) {
@@ -249,7 +337,7 @@ class AvailabilityService
     }
 
     /**
-     * Qty puncak yang sudah dipesan pada hari mana pun mulai hari ini ke depan.
+     * Qty puncak yang sudah menempati stok pada hari mana pun mulai hari ini ke depan.
      */
     public function peakBookedFromToday(ProductVariant $variant): int
     {
@@ -261,26 +349,37 @@ class AvailabilityService
             ->where('rental_items.product_variant_id', $variant->id)
             ->whereIn('rentals.status', [RentalStatus::Booked->value, RentalStatus::PickedUp->value])
             ->whereNull('rentals.deleted_at')
-            ->where('rentals.end_date', '>=', $today->subDays($buffer)->toDateString())
+            ->where(function ($query) use ($today, $buffer): void {
+                $query->where('rentals.end_date', '>=', $today->subDays($buffer)->toDateString())
+                    ->orWhere('rentals.status', RentalStatus::PickedUp->value);
+            })
             ->select([
                 'rental_items.qty',
                 'rentals.start_date',
                 'rentals.end_date',
+                'rentals.status',
             ])
             ->get();
 
         $blocks = [];
 
         foreach ($rows as $row) {
-            $blockStart = CarbonImmutable::parse($row->start_date)->subDays($buffer);
-            $blockEnd = CarbonImmutable::parse($row->end_date)->addDays($buffer);
+            $start = CarbonImmutable::parse($row->start_date);
+            $end = CarbonImmutable::parse($row->end_date);
+
+            if ($row->status === RentalStatus::PickedUp->value && $end->lt($today)) {
+                $end = $today;
+            }
+
+            $blockStart = $start->max($today);
+            $blockEnd = $end->addDays($buffer);
 
             if ($blockEnd->lt($today)) {
                 continue;
             }
 
             $blocks[] = [
-                'start' => $blockStart->max($today)->toDateString(),
+                'start' => $blockStart->toDateString(),
                 'end' => $blockEnd->toDateString(),
                 'qty' => (int) $row->qty,
             ];
@@ -315,7 +414,6 @@ class AvailabilityService
 
     /**
      * Naikkan versi cache ketersediaan produk sehingga semua cache bulanan lama tidak dipakai.
-     * Fase 3 wajib memanggil ini untuk setiap produk pada sewa yang dibuat/diubah/dibatalkan/dikembalikan.
      */
     public function forgetProduct(int|Product $product): void
     {
@@ -326,6 +424,13 @@ class AvailabilityService
         }
 
         Cache::forever($this->versionKey($productId), $this->version($productId) + 1);
+    }
+
+    public function forgetProducts(array $productIds): void
+    {
+        foreach (array_unique(array_filter(array_map('intval', $productIds))) as $productId) {
+            $this->forgetProduct($productId);
+        }
     }
 
     public function version(int $productId): int
@@ -342,17 +447,27 @@ class AvailabilityService
      * @param  Collection<int, ProductVariant>  $variants
      * @return array<int, int>
      */
-    private function computeVariantAvailability(Collection $variants, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreRentalId = null): array
+    private function computeVariantAvailability(Collection $variants, CarbonImmutable $windowStart, CarbonImmutable $windowEnd, ?int $ignoreRentalId = null): array
     {
         if ($variants->isEmpty()) {
             return [];
         }
 
-        $bookings = $this->loadBookings($variants->pluck('id')->all(), $start, $end, $ignoreRentalId);
-        $dates = [];
-        $cursor = $start->copy();
+        if ($windowEnd->lt($windowStart)) {
+            $result = [];
 
-        while ($cursor->lte($end)) {
+            foreach ($variants as $variant) {
+                $result[$variant->id] = max(0, (int) $variant->stock_total);
+            }
+
+            return $result;
+        }
+
+        $bookings = $this->loadBookings($variants->pluck('id')->all(), $windowStart, $windowEnd, $ignoreRentalId);
+        $dates = [];
+        $cursor = $windowStart->copy();
+
+        while ($cursor->lte($windowEnd)) {
             $dates[] = $cursor->toDateString();
             $cursor = $cursor->addDay();
         }
@@ -383,16 +498,39 @@ class AvailabilityService
     }
 
     /**
-     * @param  list<int>  $variantIds
-     * @return Collection<int, object{product_variant_id: int, qty: int, block_start: string, block_end: string}>
+     * @param  Collection<int, object>  $bookings
      */
-    private function loadBookings(array $variantIds, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreRentalId = null): Collection
+    private function minimumRemainingOnRange(Collection $bookings, CarbonImmutable $windowStart, CarbonImmutable $windowEnd, int $totalStock): int
+    {
+        $minRemaining = $totalStock;
+        $cursor = $windowStart->copy();
+
+        while ($cursor->lte($windowEnd)) {
+            $used = $this->usedQuantityOnDate($bookings, $cursor->toDateString());
+            $minRemaining = min($minRemaining, $totalStock - $used);
+            $cursor = $cursor->addDay();
+        }
+
+        return max(0, $minRemaining);
+    }
+
+    /**
+     * Ambil seluruh sewa booked/picked_up yang masa pendudukannya beririsan dengan jendela.
+     * Pendudukan = [start_date, max(end_date, hari_ini untuk picked_up) + buffer].
+     *
+     * @param  list<int>  $variantIds
+     * @return Collection<int, object{product_variant_id: int, qty: int, status: string, block_start: string, block_end: string}>
+     */
+    private function loadBookings(array $variantIds, CarbonImmutable $windowStart, CarbonImmutable $windowEnd, ?int $ignoreRentalId = null): Collection
     {
         if ($variantIds === []) {
             return collect();
         }
 
         $buffer = $this->bufferDays();
+        $today = CarbonImmutable::today();
+        $windowStartDate = $windowStart->toDateString();
+        $windowEndDate = $windowEnd->toDateString();
 
         return RentalItem::query()
             ->join('rentals', 'rentals.id', '=', 'rental_items.rental_id')
@@ -400,23 +538,37 @@ class AvailabilityService
             ->whereIn('rentals.status', [RentalStatus::Booked->value, RentalStatus::PickedUp->value])
             ->whereNull('rentals.deleted_at')
             ->when($ignoreRentalId !== null, fn ($query) => $query->where('rentals.id', '!=', $ignoreRentalId))
-            ->where('rentals.start_date', '<=', $end->addDays($buffer)->toDateString())
-            ->where('rentals.end_date', '>=', $start->subDays($buffer)->toDateString())
+            ->where('rentals.start_date', '<=', $windowEndDate)
+            ->where(function ($query) use ($windowStart, $buffer): void {
+                $query->where('rentals.end_date', '>=', $windowStart->subDays($buffer)->toDateString())
+                    ->orWhere('rentals.status', RentalStatus::PickedUp->value);
+            })
             ->select([
                 'rental_items.product_variant_id',
                 'rental_items.qty',
                 'rentals.start_date',
                 'rentals.end_date',
+                'rentals.status',
             ])
             ->get()
-            ->map(function (object $row) use ($buffer): object {
+            ->map(function (object $row) use ($today, $buffer): object {
                 $row->product_variant_id = (int) $row->product_variant_id;
                 $row->qty = (int) $row->qty;
-                $row->block_start = CarbonImmutable::parse($row->start_date)->subDays($buffer)->toDateString();
-                $row->block_end = CarbonImmutable::parse($row->end_date)->addDays($buffer)->toDateString();
+                $end = CarbonImmutable::parse($row->end_date);
+
+                if ($row->status === RentalStatus::PickedUp->value && $end->lt($today)) {
+                    $end = $today;
+                }
+
+                $row->block_start = CarbonImmutable::parse($row->start_date)->toDateString();
+                $row->block_end = $end->addDays($buffer)->toDateString();
 
                 return $row;
-            });
+            })
+            ->filter(
+                fn (object $row): bool => $row->block_start <= $windowEndDate && $row->block_end >= $windowStartDate,
+            )
+            ->values();
     }
 
     private function usedQuantityOnDate(Collection $bookings, string $date): int

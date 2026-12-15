@@ -16,10 +16,15 @@ enum RentalStatus: string
         return match ($this) {
             self::Draft => 'Draft',
             self::Booked => 'Dipesan',
-            self::PickedUp => 'Diambil',
+            self::PickedUp => 'Dikirim/Diserahkan',
             self::Returned => 'Dikembalikan',
             self::Completed => 'Selesai',
             self::Cancelled => 'Dibatalkan',
         };
+    }
+
+    public function locksStock(): bool
+    {
+        return in_array($this, [self::Booked, self::PickedUp], true);
     }
 }

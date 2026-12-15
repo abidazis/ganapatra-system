@@ -29,6 +29,18 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function remaining(): int
+    {
+        return max(0, (int) $this->total - (int) $this->paid);
+    }
+
+    public function isOverdue(): bool
+    {
+        return in_array($this->status, [InvoiceStatus::Unpaid, InvoiceStatus::Partial], true)
+            && $this->due_date !== null
+            && $this->due_date->lt(now()->startOfDay());
+    }
+
     protected function casts(): array
     {
         return [

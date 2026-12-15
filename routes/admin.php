@@ -1,10 +1,18 @@
 <?php
 
+use App\Http\Controllers\Admin\BookingRequestController;
 use App\Http\Controllers\Admin\Catalog\CategoryController;
 use App\Http\Controllers\Admin\Catalog\ProductController;
 use App\Http\Controllers\Admin\Catalog\ProductImageController;
 use App\Http\Controllers\Admin\Catalog\ProductVariantController;
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DepositController;
+use App\Http\Controllers\Admin\InvoiceController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\RentalController;
+use App\Http\Controllers\Admin\RentalReturnController;
+use App\Http\Controllers\Admin\ScheduleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
@@ -14,6 +22,140 @@ Route::prefix('admin')
         Route::get('/', [DashboardController::class, 'index'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
+
+        Route::prefix('customers')->name('customers.')->group(function () {
+            Route::get('/', [CustomerController::class, 'index'])
+                ->middleware('permission:customer.view')
+                ->name('index');
+            Route::get('create', [CustomerController::class, 'create'])
+                ->middleware('permission:customer.manage')
+                ->name('create');
+            Route::post('/', [CustomerController::class, 'store'])
+                ->middleware('permission:customer.manage')
+                ->name('store');
+            Route::get('{customer}', [CustomerController::class, 'show'])
+                ->middleware('permission:customer.view')
+                ->name('show');
+            Route::get('{customer}/edit', [CustomerController::class, 'edit'])
+                ->middleware('permission:customer.manage')
+                ->name('edit');
+            Route::put('{customer}', [CustomerController::class, 'update'])
+                ->middleware('permission:customer.manage')
+                ->name('update');
+            Route::delete('{customer}', [CustomerController::class, 'destroy'])
+                ->middleware('permission:customer.manage')
+                ->name('destroy');
+        });
+
+        Route::prefix('rentals')->name('rentals.')->group(function () {
+            Route::get('/', [RentalController::class, 'index'])
+                ->middleware('permission:rental.view')
+                ->name('index');
+            Route::get('availability', [RentalController::class, 'availability'])
+                ->middleware('permission:rental.manage')
+                ->name('availability');
+            Route::get('create', [RentalController::class, 'create'])
+                ->middleware('permission:rental.manage')
+                ->name('create');
+            Route::post('/', [RentalController::class, 'store'])
+                ->middleware('permission:rental.manage')
+                ->name('store');
+            Route::get('{rental}', [RentalController::class, 'show'])
+                ->middleware('permission:rental.view')
+                ->name('show');
+            Route::get('{rental}/edit', [RentalController::class, 'edit'])
+                ->middleware('permission:rental.manage')
+                ->name('edit');
+            Route::put('{rental}', [RentalController::class, 'update'])
+                ->middleware('permission:rental.manage')
+                ->name('update');
+            Route::patch('{rental}/members', [RentalController::class, 'updateMembers'])
+                ->middleware('permission:rental.manage')
+                ->name('members.update');
+            Route::delete('{rental}', [RentalController::class, 'destroy'])
+                ->middleware('permission:rental.manage')
+                ->name('destroy');
+            Route::post('{rental}/book', [RentalController::class, 'book'])
+                ->middleware('permission:rental.manage')
+                ->name('book');
+            Route::post('{rental}/pick-up', [RentalController::class, 'pickUp'])
+                ->middleware('permission:rental.status.update')
+                ->name('pick-up');
+            Route::post('{rental}/complete', [RentalController::class, 'complete'])
+                ->middleware('permission:rental.status.update')
+                ->name('complete');
+            Route::post('{rental}/cancel', [RentalController::class, 'cancel'])
+                ->middleware('permission:rental.manage')
+                ->name('cancel');
+            Route::get('{rental}/return', [RentalReturnController::class, 'create'])
+                ->middleware('permission:return.manage')
+                ->name('return.create');
+            Route::post('{rental}/return', [RentalReturnController::class, 'store'])
+                ->middleware('permission:return.manage')
+                ->name('return.store');
+            Route::post('{rental}/deposits/receive', [DepositController::class, 'receive'])
+                ->middleware('permission:payment.manage')
+                ->name('deposits.receive');
+            Route::post('{rental}/deposits/refund', [DepositController::class, 'refund'])
+                ->middleware('permission:payment.manage')
+                ->name('deposits.refund');
+            Route::post('{rental}/deposits/apply', [DepositController::class, 'apply'])
+                ->middleware('permission:payment.manage')
+                ->name('deposits.apply');
+        });
+
+        Route::prefix('invoices')->name('invoices.')->group(function () {
+            Route::get('/', [InvoiceController::class, 'index'])
+                ->middleware('permission:invoice.view')
+                ->name('index');
+            Route::get('{invoice}/pdf', [InvoiceController::class, 'pdf'])
+                ->middleware('permission:invoice.view')
+                ->name('pdf');
+            Route::post('{invoice}/payments', [PaymentController::class, 'store'])
+                ->middleware('permission:payment.manage')
+                ->name('payments.store');
+        });
+
+        Route::prefix('payments')->name('payments.')->group(function () {
+            Route::get('{payment}/receipt', [PaymentController::class, 'receipt'])
+                ->middleware('permission:invoice.view|payment.manage')
+                ->name('receipt');
+            Route::post('{payment}/void', [PaymentController::class, 'void'])
+                ->middleware('permission:payment.manage')
+                ->name('void');
+            Route::get('{payment}/proof', [PaymentController::class, 'proof'])
+                ->middleware('permission:payment.manage|transaction.view')
+                ->name('proof');
+        });
+
+        Route::get('deposits/{deposit}/proof', [DepositController::class, 'proof'])
+            ->middleware('permission:payment.manage|transaction.view')
+            ->name('deposits.proof');
+
+        Route::prefix('schedule')->name('schedule.')->group(function () {
+            Route::get('/', [ScheduleController::class, 'index'])
+                ->middleware('permission:rental.schedule.view')
+                ->name('index');
+            Route::get('{rental}', [ScheduleController::class, 'show'])
+                ->middleware('permission:rental.schedule.view')
+                ->whereNumber('rental')
+                ->name('show');
+        });
+
+        Route::prefix('booking-requests')->name('booking-requests.')->group(function () {
+            Route::get('/', [BookingRequestController::class, 'index'])
+                ->middleware('permission:booking_request.manage')
+                ->name('index');
+            Route::patch('{bookingRequest}/status', [BookingRequestController::class, 'updateStatus'])
+                ->middleware('permission:booking_request.manage')
+                ->name('status.update');
+            Route::get('{bookingRequest}/convert', [BookingRequestController::class, 'convertForm'])
+                ->middleware('permission:booking_request.manage')
+                ->name('convert.create');
+            Route::post('{bookingRequest}/convert', [BookingRequestController::class, 'convert'])
+                ->middleware('permission:booking_request.manage')
+                ->name('convert.store');
+        });
 
         Route::prefix('catalog')->name('catalog.')->group(function () {
             Route::get('categories', [CategoryController::class, 'index'])

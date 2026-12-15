@@ -137,27 +137,31 @@ Konvensi: nama tabel jamak snake_case; PK `id` BIGINT unsigned; uang `BIGINT uns
 
 ### 4.2 Pelanggan & Penyewaan
 - `customers`: id, name, institution, phone, email, address, id_card_no (**terenkripsi** `encrypted` cast), notes
-- `rentals`: id, code (unique, `SWA/2026/12/0001`), customer_id, start_date, end_date, status, subtotal, discount, deposit, penalty_total, grand_total, paid_total, notes, source (`manual|landing`), booking_request_id (nullable), created_by
-  - **Status:** `draft → booked → picked_up → returned → completed`, plus `cancelled`. Transisi hanya lewat `RentalService`.
+- `rentals`: id, code (unique, `SWA/2026/12/0001`), customer_id, start_date (**tanggal kirim**), end_date (**batas kembali**), event_start_date, event_end_date (**tanggal acara**), status, subtotal, discount, deposit, penalty_total, grand_total, paid_total, notes, source (`manual|landing`), booking_request_id (nullable), created_by, picked_up_at, picked_up_by, cancelled_at, cancel_reason
+  - **Status:** `draft → booked → picked_up → returned → completed`, plus `cancelled`. Transisi hanya lewat `RentalService`. Label UI `picked_up` = "Dikirim/Diserahkan" (key enum tetap `picked_up`).
+  - **Model tanggal:** atribut umumnya dipakai untuk acara/lomba. Barang dikirim H-3/H-4 sebelum acara dan dikembalikan maksimal H+2 setelah acara. `start_date` = tanggal kirim dan `end_date` = batas kembali; keduanya adalah masa sewa yang menjadi dasar ketersediaan stok. Aturan validasi: `start_date ≤ event_start_date ≤ event_end_date ≤ end_date`, masa sewa maksimal `rental.max_days` hari. Tanggal kirim/batas kembali terisi otomatis dari setting (`rental.default_lead_days`, `rental.default_return_days`) dan boleh diedit admin.
+  - **Harga:** `rental.pricing_mode = per_package` → `line_total = qty × harga` (`days = 1`); `per_day` → `line_total = qty × harga × jumlah hari acara` (`event_end_date − event_start_date + 1`, BUKAN panjang masa sewa). Kolom `price_per_day` dipertahankan sebagai snapshot harga; label UI mengikuti mode.
   - `grand_total = subtotal - discount + penalty_total` (**deposit tidak termasuk**, deposit dicatat terpisah sebagai uang jaminan)
 - `rental_items`: id, rental_id, product_variant_id, qty, price_per_day, days, line_total
 - `rental_returns`: id, rental_id, returned_at, condition_notes, late_days, penalty_amount, received_by
 - `booking_requests`: id, name, phone, email, product_id, start_date, end_date, qty_note, message, status (`new|contacted|converted|rejected`), converted_rental_id, ip, user_agent
 
 ### 4.3 Dokumen & Pembayaran
-- `invoices`: id, number (unique), rental_id, issue_date, due_date, total, paid, status (`unpaid|partial|paid|void`)
-- `payments`: id, invoice_id, amount, method (`cash|transfer|qris|other`), paid_at, proof_path (private), cash_account_id, note, created_by
-- `receipts`: id, number (unique), payment_id, issued_at
+- `invoices`: id, number (unique), rental_id (**unique, satu invoice per sewa**), issue_date, due_date, total (**= rentals.grand_total**, deposit tidak termasuk), paid (jumlah pembayaran non-void), status (`unpaid|partial|paid|void`)
+- `payments`: id, invoice_id, client_token (nullable, unique — token acak form untuk mencegah klik ganda), amount, method (`cash|transfer|qris|other|deposit`; `deposit` khusus alur pemakaian deposit, tidak muncul di form pembayaran biasa), paid_at, proof_path (private), cash_account_id, note, created_by, voided_at, voided_by, void_reason
+- `receipts`: id, number (unique), payment_id, issued_at, voided_at, voided_by, void_reason
 - `number_sequences`: id, key (mis. `INV-2026-12`), last_number — diakses dengan `lockForUpdate()` di dalam transaksi DB
 - Format nomor: `INV/2026/12/0001`, `KWT/2026/12/0001`, `SWA/2026/12/0001`, `TRX/2026/12/0001`, `PAY/2026/12/0001` (payout V)
+- **Void (pembatalan dokumen/pembayaran) tanpa hapus fisik:** kolom `voided_at`, `voided_by`, `void_reason` ada pada `payments`, `receipts`, dan `transactions`; semua agregat/saldo/laporan WAJIB memakai scope `notVoided()` (`whereNull('voided_at')`). Pembayaran bermetode `deposit` hanya dapat di-void lewat `PaymentService::void()` yang dalam satu `DB::transaction` ikut menandai void `deposit_movements` bertipe `applied` dan transaksi pengeluaran non-laba terkait (tidak bisa di-void sendirian).
 
 ### 4.4 Keuangan
 - `cash_accounts`: id, name, type (`cash|bank|ewallet`), account_number, opening_balance, is_active
-- `finance_categories`: id, name, type (`income|expense`), is_system
-- `transactions`: id, code, date, type (`income|expense|transfer`), finance_category_id, cash_account_id, amount, description, reference_type, reference_id (polimorfik), is_system (bool, **true = dibuat otomatis, tidak boleh diedit/hapus manual**), created_by
-- `transaction_attachments`: id, transaction_id, path (private), original_name, mime, size
-- Kategori sistem (seed): Pemasukan: `Pendapatan Sewa`, `Denda`, `Lain-lain`. Pengeluaran: `Pembayaran V Pengurus`, `Maintenance & Perawatan`, `Pembelian Atribut`, `Operasional`, `Pengembalian Deposit`, `Lain-lain`.
-- Saldo akun = `opening_balance + Σ income − Σ expense ± transfer`. **Dihitung dari transaksi**, bukan disimpan.
+- `finance_categories`: id, name, type (`income|expense`), is_system, affects_profit (bool default true; `false` = titipan/non-laba, dikecualikan dari laba rugi dan kartu pemasukan/pengeluaran tetapi tetap memengaruhi saldo kas)
+- `transactions`: id, code, date, type (`income|expense|transfer`), finance_category_id, cash_account_id, transfer_account_id, amount, description, reference_type, reference_id (polimorfik), is_system (bool, **true = dibuat otomatis, tidak boleh diedit/hapus manual**), created_by, voided_at, voided_by, void_reason
+- `transaction_attachments`: id, transaction_id, path (private), original_name, mime, size. Bukti pembayaran di-link memakai path yang sama dengan `payments.proof_path` (tanpa menggandakan berkas).
+- `deposit_movements` (uang jaminan): id, rental_id, type (`received|refunded|applied`), amount, method (nullable), cash_account_id, moved_at, proof_path (private), note, payment_id (nullable, FK pembayaran untuk `applied`), transaction_id (nullable, FK transaksi kas terkait), voided_at, voided_by, void_reason, created_by. Saldo deposit ditahan = `received − refunded − applied` (non-void).
+- Kategori sistem (seed): Pemasukan: `Pendapatan Sewa`, `Denda`, `Lain-lain`, `Deposit Diterima (Titipan)` (**affects_profit=false**). Pengeluaran: `Pembayaran V Pengurus`, `Maintenance & Perawatan`, `Pembelian Atribut`, `Operasional`, `Pengembalian Deposit`, `Deposit Dikembalikan/Dipakai` (**affects_profit=false**), `Lain-lain`.
+- Saldo akun = `opening_balance + Σ income − Σ expense ± transfer`, **mengecualikan baris void**. **Dihitung dari transaksi**, bukan disimpan. Laporan "uang masuk baru" mengecualikan pembayaran bermetode `deposit` dan kategori `affects_profit=false`.
 
 ### 4.5 Pengurus & Bagi Hasil (V)
 - `members`: id, user_id (unique, FK users), name, position, phone, bank_name, bank_account_no, bank_account_name, is_active
@@ -182,9 +186,12 @@ sisa(varian, [start, end]) = min untuk setiap hari d dalam [start, end] dari
     ( stock_total - SUM(qty sewa booked/picked_up yang efektif mencakup d, dengan buffer) )
 ```
 
-- Sewa efektif memblokir hari pada rentang `[rental.start_date - buffer, rental.end_date + buffer]`. Buffer hari (cuci/maintenance) dari setting `rental.buffer_days` (default 1). Dengan buffer 1, dua sewa berdekatan (mis. selesai tgl 2 dan mulai tgl 4) sama-sama memblokir tgl 3 sehingga saling mengunci. Sewa berstatus `draft`, `returned`, `completed`, dan `cancelled` tidak mengunci stok.
-- **Contoh (buffer 0):** stok varian = 2; sewa A qty 1 tanggal 1–2; sewa B qty 1 tanggal 4–5. Sisa per hari pada rentang 1–5: hari 1=1, 2=1, 3=2, 4=1, 5=1. Minimum = **1**, jadi permintaan qty 1 **tersedia**, qty 2 **tidak tersedia**. Jika buffer 1, hari 3 diblokir kedua sewa sehingga sisa hari 3 = 0 (penuh).
-- Endpoint publik: `GET /api/products/{slug}/availability?month=YYYY-MM` → JSON per tanggal: `{date, status: available|limited|full, remaining}`. Definisi status: `available` bila seluruh stok aktif bebas pada hari itu, `limited` bila sebagian terpakai, `full` bila tidak ada unit tersisa (atau stok aktif 0). Endpoint yang sama menerima `?start=YYYY-MM-DD&end=YYYY-MM-DD` untuk mengembalikan sisa stok **per varian aktif** pada rentang tersebut (maksimal 366 hari). Hitung per hari **tanpa N+1**: tarik semua sewa beririsan dalam sebulan/rentang sekali, olah di PHP. Cache `file` 5 menit memakai kunci versi `availability:v:{product_id}` yang dinaikkan oleh `AvailabilityService::forgetProduct()`; kunci cache bulanan memuat versi itu. **Fase 3 wajib memanggil `forgetProduct()` untuk setiap produk pada sewa yang dibuat/diubah/dibatalkan/dikembalikan.**
+- **Buffer hanya sesudah tanggal selesai.** Sewa efektif memblokir hari pada rentang `[rental.start_date, rental.end_date + buffer]`, tanpa buffer sebelum `start_date`. Buffer hari (cuci/maintenance) dari setting `rental.buffer_days` (default **0** agar rotasi mingguan—kembali Senin, kirim Selasa—tidak terblokir). Sewa berstatus `draft`, `returned`, `completed`, dan `cancelled` tidak mengunci stok.
+- **Sewa `picked_up` yang melewati batas kembali** (`end_date` sudah lewat tetapi belum dikembalikan) tetap menempati stok sampai hari ini (+buffer): pendudukan = `[start_date, max(end_date, hari_ini) + buffer]`.
+- **Model tanggal acara.** Request publik memakai tanggal acara. Untuk acara `[E1, E2]`, masa sewa yang akan ditempati adalah `[E1 − lead_days, E2 + return_days + buffer]` dengan `lead_days = rental.default_lead_days` (default 4) dan `return_days = rental.default_return_days` (default 2). Sisa stok = nilai minimum pada seluruh hari jendela masa sewa tersebut.
+- **Contoh (buffer 1, aturan buffer sesudah):** stok varian = 2; sewa A qty 1 tanggal 1–2; sewa B qty 1 tanggal 4–5. Pendudukan A = 1–3, B = 4–6. Untuk permintaan masa sewa 1–5 (jendela termasuk buffer = 1–6), sisa tiap hari = 1 sehingga minimum = **1**: permintaan qty 1 **tersedia**, qty 2 **tidak tersedia**. Hari 3 hanya diblokir A (bukan keduanya).
+- **Contoh rotasi mingguan (stok 1, buffer 0, lead 4, return 2):** sewa A acara Sabtu 19 Des 2026 → kirim Selasa 15 Des, batas kembali Senin 21 Des. Sewa B acara Sabtu 26 Des → kirim Selasa 22 Des, kembali Senin 28 Des. Tidak bentrok, B tersedia. Sewa C acara Jumat 25 Des → kirim Minggu 21 Des sehingga bentrok dengan A pada 21 Des (penuh). Dengan buffer 1, A menempati sampai 22 Des sehingga B pun tidak tersedia—alasan default buffer 0.
+- Endpoint publik: `GET /api/products/{slug}/availability?month=YYYY-MM` → JSON per tanggal: `{date, status: available|limited|full, remaining}`. Tanggal `D` pada kalender berarti **ketersediaan bila acara jatuh pada tanggal D**, dihitung dari jendela `[D − lead_days, D + return_days + buffer]`. Definisi status: `available` bila seluruh stok aktif bebas, `limited` bila sebagian terpakai, `full` bila tidak ada unit tersisa (atau stok aktif 0). Endpoint yang sama menerima `?start=YYYY-MM-DD&end=YYYY-MM-DD` sebagai **tanggal acara** dan mengembalikan sisa stok **per varian aktif** setelah memperluas ke jendela masa sewa tersebut (maksimal 366 hari). Hitung per hari **tanpa N+1**: tarik semua sewa beririsan dalam sebulan/rentang sekali, olah di PHP. Cache `file` 5 menit memakai kunci versi `availability:v:{product_id}` yang dinaikkan oleh `AvailabilityService::forgetProduct()`; kunci cache bulanan memuat versi, buffer, lead, dan return. **Fase 3 wajib memanggil `forgetProduct()` untuk setiap produk pada sewa yang dibuat/diubah/dipesan/dibatalkan/dikembalikan.**
 - Saat membuat/mengubah sewa, **validasi ulang di dalam DB transaction dengan `lockForUpdate`** (kunci baris `product_variants`) untuk mencegah double booking.
 
 ### 5.2 Dasar Bagi Hasil (base_amount)
@@ -222,19 +229,23 @@ void       → sewa dibatalkan
 - **Pencairan (payout):** pilih pengurus → sistem menampilkan semua earning `confirmed` miliknya → pilih (default semua) → simpan. Sistem otomatis membuat **transaksi pengeluaran** (kategori `Pembayaran V Pengurus`, `is_system=true`, referensi ke payout) pada akun kas yang dipilih, dan boleh melampirkan bukti transfer. Semua dalam satu DB transaction.
 
 ### 5.5 Perlakuan akuntansi (agar dashboard benar)
-- Seluruh pembayaran pelanggan masuk ke akun kas sebagai **income** `Pendapatan Sewa` (otomatis dari `payments`, tidak input dua kali).
+- Seluruh pembayaran pelanggan masuk ke akun kas sebagai **income** `Pendapatan Sewa` (otomatis dari `payments`, tidak input dua kali). Pembayaran yang di-void tidak dihitung di semua agregat, saldo, maupun laporan.
 - Porsi V pengurus yang belum dicairkan adalah **kewajiban**, bukan pengeluaran. Dashboard menampilkan:
-  - **Saldo Kas** (fisik/bank)
+  - **Saldo Kas** (fisik/bank, tanpa baris void)
   - **Kewajiban V belum dibayar** = Σ earnings berstatus `confirmed`
   - **Saldo Bersih Kas Umum** = Saldo Kas − Kewajiban V − Deposit Pelanggan yang masih ditahan
   - **Estimasi V mendatang** = Σ earnings `estimated` (informasi saja)
-- Deposit: dicatat sebagai transaksi terpisah kategori khusus "Deposit Diterima (Titipan)" **bukan** pendapatan; saat dikembalikan dicatat `Pengembalian Deposit`. Jika dipotong untuk denda/kerusakan, selisihnya dialihkan menjadi pendapatan `Denda`.
+- Deposit (uang jaminan): `received` dicatat sebagai income kategori "Deposit Diterima (Titipan)" (`affects_profit=false`, **bukan** pendapatan/laba); `refunded` sebagai expense "Deposit Dikembalikan/Dipakai" (`affects_profit=false`). `applied` (pemakaian deposit untuk tagihan) membuat payment bermetode `deposit` pada invoice (income `Pendapatan Sewa` + kwitansi) **dan** transaksi expense titipan senilai sama pada akun kas yang sama sehingga saldo kas tidak berubah, pendapatan tercatat, dan kewajiban deposit turun — semuanya dalam satu `DB::transaction`. Kategori `affects_profit=false` dikecualikan dari laba rugi dan kartu pemasukan/pengeluaran, tetapi tetap memengaruhi saldo kas. "Uang masuk baru" untuk laporan mengecualikan pembayaran bermetode `deposit` (lihat `FinanceService::newMoneyIn()`).
 
 ### 5.6 Key `settings` baku
 ```
-rental.buffer_days            = 1
+rental.buffer_days            = 0                 (buffer hanya sesudah batas kembali)
 rental.late_fee_policy        = per_day_per_qty   (denda = hari_telat × late_fee_per_day × qty; boleh diedit manual)
 rental.dp_min_percent         = 30                [ASUMSI]
+rental.max_days               = 14                (masa sewa maksimal)
+rental.default_lead_days      = 4                 (kirim H-4 sebelum acara)
+rental.default_return_days    = 2                 (kembali maksimal H+2 setelah acara)
+rental.pricing_mode           = per_package       (opsi: per_day)
 share.pct_referrer            = 30
 share.pct_preparer            = 20
 share.pct_kas                 = 50
@@ -261,12 +272,12 @@ Kasus pembulatan: base = 1.000.001 → referrer `floor(300.000,3)=300.000`, prep
 
 ## 6. Alur Bisnis End-to-End
 
-1. Pelanggan melihat katalog & kalender → kirim **Ajuan Sewa** (`booking_requests`) atau tombol WhatsApp. *(Fase 2: form landing tersimpan + ringkasan ajuan baru di dashboard admin; daftar/konversi ajuan dikerjakan pada Fase 3.)*
-2. Admin menindaklanjuti → ubah ajuan menjadi sewa (1 klik, data terisi otomatis). Admin menentukan **referrer** dan **penyiap**.
-3. Sewa `booked` → stok terkunci → **invoice** terbit (PDF).
+1. Pelanggan melihat katalog & kalender **untuk tanggal acara** → kirim **Ajuan Sewa** (`booking_requests`, `start_date/end_date` = tanggal acara) atau tombol WhatsApp.
+2. Admin menindaklanjuti → **Konversi ke Sewa**: tanggal ajuan menjadi `event_start_date/event_end_date`, `start_date` (kirim) dan `end_date` (batas kembali) dihitung otomatis dari setting. Pelanggan dicocokkan berdasarkan nomor telepon (dipakai ulang bila ada, dibuat baru bila belum). Admin memilih varian + qty, menentukan **referrer** dan **penyiap**. Hasil: sewa `draft`, `source=landing`, ajuan `converted` + `converted_rental_id` (satu ajuan hanya sekali).
+3. Sewa `booked` → stok masa sewa `[start_date, end_date + buffer]` terkunci → **invoice** terbit (PDF).
 4. Pelanggan membayar DP/lunas → `payments` → **kwitansi otomatis** (PDF) → **transaksi income otomatis** → status invoice terupdate.
-5. Penyiap menyiapkan atribut (checklist persiapan) → serah terima (`picked_up`).
-6. Pengembalian: cek kondisi, hitung denda → `returned` → pengurus penyiap melakukan maintenance → `completed`.
+5. Penyiap menyiapkan atribut → serah terima/dikirim (`picked_up`, label "Dikirim/Diserahkan") pada `start_date`.
+6. Pengembalian: cek kondisi, `late_days = max(0, tanggal kembali − end_date)` (batas kembali), denda otomatis / override manual → `returned` (stok langsung bebas) → maintenance → `completed`. Sewa `picked_up` yang melewati `end_date` tetap mengunci stok sampai hari ini (+buffer).
 7. Jika invoice lunas & `completed` → V berubah `confirmed`.
 8. Keuangan melakukan **payout** V ke pengurus (dengan bukti transfer) → `paid`.
 
@@ -278,8 +289,8 @@ Kasus pembulatan: base = 1.000.001 → referrer `floor(300.000,3)=300.000`, prep
 | Route | Isi |
 |---|---|
 | `/` | Hero, profil Ganapatra, layanan (kostum / seragam / atribut paskibra), cara sewa (langkah), galeri, testimoni (statis/konfigurabel di Pengaturan), FAQ, kontak + peta embed, CTA WhatsApp |
-| `/penyewaan` | Katalog produk: filter kategori, pencarian, filter tanggal (tampilkan hanya yang tersedia), paginasi 12/halaman |
-| `/penyewaan/{slug}` | Galeri foto, deskripsi, harga/hari, deposit, pilihan ukuran + stok, **kalender ketersediaan** (hijau/kuning/merah), form ajuan sewa, tombol WhatsApp dengan pesan otomatis |
+| `/penyewaan` | Katalog produk: filter kategori, pencarian, filter **tanggal acara** (tampilkan hanya yang tersedia), paginasi 12/halaman |
+| `/penyewaan/{slug}` | Galeri foto, deskripsi, harga sesuai mode (`per_package`/`per_day`), deposit, pilihan ukuran + stok, **kalender ketersediaan untuk tanggal acara** (hijau/kuning/merah), info "Barang dikirim sekitar H-4 dan dikembalikan maksimal H+2 setelah acara", form ajuan sewa dengan label **Tanggal acara (mulai/selesai)**, tombol WhatsApp dengan pesan otomatis |
 | `/tentang`, `/kontak` | Opsional (boleh digabung di beranda) |
 
 ### 7.2 Persyaratan
@@ -296,28 +307,30 @@ Kasus pembulatan: base = 1.000.001 → referrer `floor(300.000,3)=300.000`, prep
 Prefix `/admin`, middleware `auth`, `verified` tidak wajib, plus permission per route.
 
 ### 8.1 Dashboard
-- **Operasional:** sewa aktif, sewa yang harus kembali ≤ 7 hari, ajuan baru, stok menipis.
+- **Operasional:** sewa aktif (`booked`/`picked_up`), **Kirim ≤ 7 hari** (status `booked`, `start_date ≤ hari_ini + 7`), **Kembali ≤ 7 hari** (status `booked`/`picked_up`, `end_date ≤ hari_ini + 7`), ajuan baru, stok menipis.
 - Role `pengurus` default diarahkan ke **Jadwal Sewa** + **Dashboard Keuangan** + **V Saya**.
 
 ### 8.2 Jadwal Sewa (read-only untuk pengurus)
-Tampilan kalender bulanan (JS ringan) + tampilan daftar. Filter status, kategori, periode. Warna per status. Klik → detail ringkas (sesuai aturan privasi 3.4).
+Tampilan kalender bulanan (JS ringan) + tampilan daftar. Filter status, kategori, periode. Warna per status. Kalender menampilkan 3 penanda per sewa: **Kirim**, **Acara** (tebal), **Batas kembali**; masa sewa (`start_date`–`end_date`) diberi warna pucat. Tersedia daftar **Tugas minggu ini** (kirim dan kembali dalam 7 hari) untuk penyiap. Klik → detail ringkas (sesuai aturan privasi 3.4). Data jadwal memakai query/DTO khusus tanpa kolom pelanggan dan nominal.
 
 ### 8.3 Katalog
 CRUD kategori, produk (multi-gambar, drag urutan opsional), varian (ukuran/warna/SKU/stok), publish/unpublish. Validasi: slug unik, harga ≥ 0.
 
 ### 8.4 Penyewaan
 - Daftar sewa: filter status/tanggal/pelanggan; pencarian kode.
-- Form sewa: pilih/buat pelanggan, tanggal, item (varian + qty; tampilkan **sisa stok real-time** untuk rentang tanggal), diskon, deposit, **referrer** (select pengurus), **penyiap** (multi-select + weight). Hitung hari = `end − start + 1`.
-- Detail sewa: timeline status, tombol transisi, invoice & pembayaran, **panel Bagi Hasil (V)** (estimasi/final), checklist persiapan & kondisi pengembalian, log aktivitas.
-- Pelanggan: CRUD + riwayat sewa.
-- Ajuan Sewa (dari landing): daftar, ubah status, **Konversi ke Sewa**.
-- Pengembalian: input tanggal kembali, kondisi, **denda otomatis** (editable), update status.
+- Form sewa: pilih/buat pelanggan; isi **tanggal acara** (`event_start_date`, `event_end_date`); **tanggal kirim** (`start_date`) dan **batas kembali** (`end_date`) terisi otomatis dari `rental.default_lead_days`/`rental.default_return_days` dan boleh diedit dengan validasi `start_date ≤ event_start_date ≤ event_end_date ≤ end_date` serta `rental.max_days`; item (varian + qty; **sisa stok real-time** untuk masa sewa); harga snapshot sesuai `rental.pricing_mode`; diskon; deposit default = jumlah (deposit produk × qty) yang bisa diubah; **referrer** (1 opsional) dan **penyiap** (0..n dengan weight ≥ 1). `grand_total = subtotal − diskon + penalty_total` tanpa deposit.
+- Mesin status hanya lewat `RentalService`: `draft → booked → picked_up → returned → completed`, `draft/booked → cancelled` (wajib alasan). `picked_up → returned` hanya lewat form pengembalian. Edit item/tanggal/diskon/deposit hanya saat `draft`/`booked`; referrer/penyiap masih bisa diubah sampai `completed`. Hapus fisik hanya draft; selain itu cancel. Semua transisi dicatat di activity log. Anti-oversell memakai `lockForUpdate` baris varian urut `id` di dalam transaksi + `assertAvailable` mengecualikan sewa sendiri saat edit.
+- Detail sewa: timeline status, tombol transisi sah, referrer & penyiap, ringkasan item & biaya, data pengembalian, log aktivitas; placeholder kosong panel Invoice/Pembayaran (Fase 4) dan Bagi Hasil (V) (Fase 6).
+- Pelanggan: CRUD + riwayat sewa; cari nama/institusi/telepon; peringatan non-blokir telepon ganda; tolak hapus bila ada sewa; `id_card_no` termasking hanya untuk `customer.manage`.
+- Ajuan Sewa (dari landing): daftar, ubah status (`new`/`contacted`/`rejected`), **Konversi ke Sewa** (hanya `new`/`contacted`, idempoten, pelanggan dicocokkan berdasarkan telepon).
+- Pengembalian (`return.manage`): form untuk status `picked_up`, input `returned_at`, kondisi, `late_days = max(0, tanggal kembali − end_date)`, denda otomatis `Σ(late_days × late_fee_per_day × qty)` yang bisa diedit manual; update `penalty_total` + `grand_total`, status → `returned`, bebas stok.
 
 ### 8.5 Invoice, Pembayaran, Kwitansi
-- Invoice PDF (DomPDF): kop (logo, alamat dari Pengaturan), data pelanggan, rincian item, diskon, deposit, total, rekening pembayaran, status LUNAS/BELUM, tanda tangan.
-- Pembayaran: input nominal (tidak boleh melebihi sisa tagihan), metode, tanggal, akun kas, unggah bukti. Mendukung **cicilan** (banyak pembayaran per invoice).
-- Kwitansi PDF otomatis per pembayaran (terbilang dalam Bahasa Indonesia — buat helper `terbilang()`), nomor unik, tombol cetak ulang.
-- Pembatalan pembayaran = **void** (jangan hapus fisik) dengan alasan & log; transaksi terkait ikut di-void/dibuat jurnal pembalik.
+- **Invoice** terbit otomatis saat `draft → booked` (`InvoiceService::issueFor`, `lockForUpdate` baris rental, idempoten, satu invoice per sewa — unique `rental_id`). Nomor `INV/...`, `issue_date` = tanggal terbit, `due_date` = `issue_date + invoice.due_days`. `total` selalu = `rentals.grand_total` (subtotal − diskon + denda; deposit tidak termasuk); `InvoiceService::sync()` dipanggil saat item/diskon/tanggal sewa `booked` diubah dan saat denda pengembalian tersimpan, lalu menghitung ulang `paid` (jumlah pembayaran non-void), status (`unpaid`/`partial`/`paid`/`void`), dan `rentals.paid_total`. Edit sewa yang membuat total < jumlah sudah dibayar ditolak. Sewa dibatalkan: invoice di-void hanya bila tidak ada pembayaran aktif; bila ada pembayaran aktif pembatalan ditolak dengan pesan "void pembayaran terlebih dahulu"; bila saldo deposit ditahan > 0 ditolak dengan pesan "kembalikan deposit terlebih dahulu". Sewa lama berstatus `booked` ke atas tanpa invoice dapat dibuatkan lewat `php artisan invoices:backfill` (`issue_date` = tanggal sewa dibuat, `due_date` = issue_date + `invoice.due_days`).
+- **Invoice PDF** (DomPDF, A4, DejaVu Sans, tanpa gambar/aset remote): kop dari Pengaturan (logo, nama, alamat, telepon), nomor/tanggal/jatuh tempo, data pelanggan, tanggal acara/kirim/batas kembali, tabel item sesuai `rentals.pricing_mode` ("Paket" atau per hari × N hari), diskon, denda (baris tersendiri bila ada), total, sudah dibayar, sisa, informasi DP minimum, rekening pembayaran, tanda tangan, stempel LUNAS/BELUM LUNAS/BATAL, serta informasi deposit terpisah ("dikembalikan setelah barang kembali", bukan bagian total). Tersedia tampil inline dan unduh.
+- **Pembayaran** (`payment.manage`): input nominal 1..sisa tagihan, metode `cash|transfer|qris|other` (opsi `deposit` tidak tampil di form biasa), tanggal tidak di masa depan, akun kas aktif, catatan, unggah bukti opsional (JPG/PNG/PDF ≤ 2 MB, disk private, nama acak, ekstensi dari deteksi MIME) yang dapat diakses lewat controller ber-permission (`payment.manage` atau `transaction.view`). Mendukung **cicilan** (banyak pembayaran per invoice). Satu `DB::transaction` dengan `lockForUpdate` invoice: buat payment → receipt `KWT/...` → transaksi income otomatis `TRX/...` (kategori `Pendapatan Sewa`, `is_system=true`, referensi Payment, bukti di-link ke `transaction_attachments`) → sync invoice/rental → activity log. `payments.client_token` unik mencegah klik ganda (submit ulang token sama mengembalikan payment yang sama).
+- **Kwitansi PDF** otomatis per pembayaran: nomor unik, diterima dari, jumlah angka + terbilang Bahasa Indonesia (`terbilang()`), untuk pembayaran apa (kode sewa/invoice), metode, tanggal, sisa tagihan setelah pembayaran itu, tanda tangan, watermark/stempel BATAL bila void; tombol cetak ulang; inline/unduh.
+- **Pembatalan pembayaran = void** (tanpa hapus fisik) dengan alasan wajib & activity log: menandai payment, receipt (watermark BATAL), dan transaksi income terkait; untuk pembayaran bermetode `deposit` sekaligus menandai void `deposit_movements` (`applied`) dan transaksi expense non-laba terkait dalam satu transaksi DB. Setelah itu invoice/rental dan saldo kas dihitung ulang tanpa baris void. Halaman `/admin/invoices` menampilkan daftar dengan filter status/periode/pelanggan/cari nomor, penanda jatuh tempo dari `due_date`, dan total piutang.
 
 ### 8.6 Keuangan
 - **Akun Kas:** CRUD, saldo terhitung.
@@ -516,6 +529,6 @@ Pembayaran online/payment gateway, aplikasi mobile native, integrasi WhatsApp AP
 3. V baru **cair/dikonfirmasi** setelah sewa `completed` **dan** lunas (bukan saat DP).
 4. Tanpa referrer / tanpa penyiap → porsinya jatuh ke Kas Umum.
 5. Beberapa penyiap dalam satu sewa → dibagi sama rata (atau sesuai bobot).
-6. Minimal DP 30% dan buffer 1 hari antar sewa.
+6. Minimal DP 30%; buffer default 0 hari sesudah batas kembali, dengan lead kirim H-4 dan batas kembali H+2 setelah acara.
 7. Tarif denda per produk (`late_fee_per_day`) per hari per unit.
 8. Pengurus boleh melihat dashboard keuangan agregat, namun **tidak** melihat detail transaksi.

@@ -25,6 +25,18 @@ class Customer extends Model
         return $this->hasMany(Rental::class);
     }
 
+    public function maskedIdCardNo(): ?string
+    {
+        if (! $this->id_card_no) {
+            return null;
+        }
+
+        $value = (string) $this->id_card_no;
+        $lastFour = mb_substr($value, -4);
+
+        return '**** **** **** '.$lastFour;
+    }
+
     protected function casts(): array
     {
         return [
