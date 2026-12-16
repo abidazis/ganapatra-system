@@ -29,6 +29,7 @@ class RentalService
         private CustomerService $customers,
         private InvoiceService $invoices,
         private DepositService $deposits,
+        private RentalCancellationService $cancellations,
     ) {}
 
     public function maxDays(): int
@@ -331,48 +332,17 @@ class RentalService
             ]);
         }
 
-        return DB::transaction(function () use ($rental, $reason): Rental {
-            $rental = $this->lockRental($rental->id);
+        return $this->cancellations->cancel($rental, ['cancel_reason' => $reason]);
+    }
 
-            if (! in_array($rental->status, [RentalStatus::Draft, RentalStatus::Booked], true)) {
-                throw ValidationException::withMessages([
-                    'status' => 'Sewa yang sudah dikirim/diserahkan atau selesai tidak dapat dibatalkan.',
-                ]);
-            }
-
-            if ($this->invoices->activePaidTotal($rental) > 0) {
-                throw ValidationException::withMessages([
-                    'status' => 'Sewa memiliki pembayaran aktif. Void pembayaran terlebih dahulu sebelum membatalkan sewa.',
-                ]);
-            }
-
-            if ($this->deposits->heldBalance($rental) > 0) {
-                throw ValidationException::withMessages([
-                    'status' => 'Sewa masih memiliki saldo deposit yang ditahan. Kembalikan deposit terlebih dahulu.',
-                ]);
-            }
-
-            $this->invoices->voidFor($rental, $reason);
-
-            $oldStatus = $rental->status;
-            $rental->update([
-                'status' => RentalStatus::Cancelled->value,
-                'cancelled_at' => now(),
-                'cancel_reason' => $reason,
-            ]);
-
-            $this->logger->log('rental.cancelled', $rental, [
-                'status' => $oldStatus->value,
-            ], [
-                'status' => RentalStatus::Cancelled->value,
-                'cancel_reason' => $reason,
-                'cancelled_at' => $rental->cancelled_at?->toDateTimeString(),
-            ]);
-
-            $this->forgetProducts($this->productIdsForRental($rental));
-
-            return $rental->refresh();
-        });
+    /**
+     * Batalkan sewa dengan rincian pengembalian dana (refund/DP hangus).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function cancelWithRefund(Rental $rental, array $data): Rental
+    {
+        return $this->cancellations->cancel($rental, $data);
     }
 
     /**

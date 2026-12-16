@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'type', 'is_system', 'affects_profit'])]
+#[Fillable(['name', 'type', 'is_system', 'affects_profit', 'allow_manual', 'is_active'])]
 class FinanceCategory extends Model
 {
     public function transactions(): HasMany
@@ -21,6 +21,8 @@ class FinanceCategory extends Model
             'type' => FinanceCategoryType::class,
             'is_system' => 'boolean',
             'affects_profit' => 'boolean',
+            'allow_manual' => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 }

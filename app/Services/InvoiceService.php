@@ -49,7 +49,7 @@ class InvoiceService
                 'due_date' => $issue->addDays($this->dueDays())->toDateString(),
                 'total' => (int) $lockedRental->grand_total,
                 'paid' => 0,
-                'status' => InvoiceStatus::Unpaid->value,
+                'status' => $this->statusFor((int) $lockedRental->grand_total, 0)->value,
             ]);
 
             $this->logger->log('invoice.issued', $invoice, null, [
@@ -133,11 +133,12 @@ class InvoiceService
     }
 
     /**
-     * Void invoice sewa. Ditolak bila masih ada pembayaran aktif.
+     * Void invoice sewa. Ditolak bila masih ada pembayaran aktif, kecuali
+     * pembatalan sewa berpembayaran sudah diselesaikan lewat refund/DP hangus.
      */
-    public function voidFor(Rental $rental, ?string $reason = null): ?Invoice
+    public function voidFor(Rental $rental, ?string $reason = null, bool $allowActivePayments = false): ?Invoice
     {
-        return DB::transaction(function () use ($rental, $reason): ?Invoice {
+        return DB::transaction(function () use ($rental, $reason, $allowActivePayments): ?Invoice {
             $invoice = Invoice::query()
                 ->where('rental_id', $rental->id)
                 ->lockForUpdate()
@@ -152,7 +153,7 @@ class InvoiceService
                 ->notVoided()
                 ->sum('amount');
 
-            if ($activePayments > 0) {
+            if ($activePayments > 0 && ! $allowActivePayments) {
                 throw ValidationException::withMessages([
                     'invoice' => 'Sewa memiliki pembayaran aktif. Void pembayaran terlebih dahulu sebelum membatalkan sewa.',
                 ]);

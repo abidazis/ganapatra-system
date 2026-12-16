@@ -158,10 +158,15 @@ class RentalController extends Controller
             'depositMovements.cashAccount:id,name',
             'depositMovements.creator:id,name',
             'depositMovements.voidedBy:id,name',
+            'refunds.cashAccount:id,name',
+            'refunds.creator:id,name',
         ]);
 
         $user = request()->user();
         $heldDeposit = $this->deposits->heldBalance($rental);
+        $activePaid = ($rental->invoice && $rental->invoice->status !== InvoiceStatus::Void)
+            ? (int) $rental->invoice->paid
+            : 0;
 
         $logs = ActivityLog::query()
             ->where('subject_type', Rental::class)
@@ -187,6 +192,8 @@ class RentalController extends Controller
             'canPickUp' => Gate::allows('pickUp', $rental),
             'canComplete' => Gate::allows('complete', $rental),
             'canCancel' => Gate::allows('cancel', $rental),
+            'activePaid' => $activePaid,
+            'canCancelWithPayment' => $user?->can('payment.manage') ?? false,
             'canReturn' => Gate::allows('processReturn', $rental),
             'canUpdate' => Gate::allows('update', $rental),
             'canUpdateMembers' => Gate::allows('updateMembers', $rental),
@@ -304,10 +311,13 @@ class RentalController extends Controller
     {
         Gate::authorize('cancel', $rental);
 
-        $rental = $this->service->cancel($rental, (string) $request->validated('cancel_reason'));
+        $rental = $this->service->cancelWithRefund($rental, $request->validated());
 
-        return redirect()->route('admin.rentals.show', $rental)
-            ->with('success', 'Sewa berhasil dibatalkan dan stok dibebaskan.');
+        $message = $rental->refunded_amount > 0
+            ? 'Sewa dibatalkan, stok dibebaskan, dan pengembalian dana '.rupiah($rental->refunded_amount).' dicatat.'
+            : 'Sewa berhasil dibatalkan dan stok dibebaskan.';
+
+        return redirect()->route('admin.rentals.show', $rental)->with('success', $message);
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Models\TransactionAttachment;
 use App\Services\FinanceService;
 use App\Services\PaymentService;
 use App\Services\RentalService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -430,6 +431,58 @@ class PaymentTest extends TestCase
         $this->actingAs($this->makeUserWithRole('admin_operasional'))
             ->post(route('admin.invoices.payments.store', $invoice), $this->paymentData(10000))
             ->assertForbidden();
+    }
+
+    public function test_receipt_number_uses_issue_date_not_payment_date(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 10:00:00'));
+
+        $invoice = $this->bookedRental()->invoice()->firstOrFail();
+
+        $payment = $this->payments->record($invoice, $this->paymentData(40000, 'cash', '2026-11-30 09:00:00'));
+
+        $this->assertSame('KWT/2026/12/0001', $payment->receipt->number);
+        $this->assertSame('2026-12-15', $payment->receipt->issued_at->toDateString());
+        $this->assertSame('2026-11-30', $payment->paid_at->toDateString());
+
+        $transaction = $payment->transaction;
+        $this->assertSame('TRX/2026/11/0001', $transaction->code);
+        $this->assertSame('2026-11-30', $transaction->date->toDateString());
+    }
+
+    public function test_zero_total_invoice_is_paid_and_rejects_payment(): void
+    {
+        $variant = $this->makeVariant($this->makeProduct(['price_per_day' => 50000]), ['stock_total' => 10]);
+
+        $rental = $this->rentals->create([
+            'customer_id' => $this->makeCustomer()->id,
+            'event_start_date' => '2027-01-10',
+            'event_end_date' => '2027-01-10',
+            'start_date' => '2027-01-06',
+            'end_date' => '2027-01-12',
+            'items' => [[
+                'product_variant_id' => $variant->id,
+                'qty' => 1,
+                'price_per_day' => 50000,
+            ]],
+            'discount' => 50000,
+        ]);
+
+        $rental = $this->rentals->book($rental);
+        $invoice = $rental->invoice()->firstOrFail();
+
+        $this->assertSame(0, $invoice->total);
+        $this->assertSame(InvoiceStatus::Paid, $invoice->status);
+
+        try {
+            $this->payments->record($invoice, $this->paymentData(1000));
+            $this->fail('Pembayaran pada invoice Rp 0 seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('sudah lunas', $exception->errors()['amount'][0] ?? '');
+        }
+
+        $this->assertSame(0, Payment::query()->count());
+        $this->assertSame(InvoiceStatus::Paid, $invoice->refresh()->status);
     }
 
     private function bookedRental(): Rental

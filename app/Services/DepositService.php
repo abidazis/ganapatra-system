@@ -76,9 +76,9 @@ class DepositService
         return DB::transaction(function () use ($rental, $data): DepositMovement {
             $lockedRental = Rental::query()->whereKey($rental->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedRental->status === RentalStatus::Cancelled) {
+            if (! in_array($lockedRental->status, [RentalStatus::Booked, RentalStatus::PickedUp, RentalStatus::Returned], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Deposit tidak dapat diterima untuk sewa yang dibatalkan.',
+                    'status' => 'Deposit hanya dapat diterima untuk sewa berstatus dipesan, dikirim/diserahkan, atau dikembalikan.',
                 ]);
             }
 
@@ -107,6 +107,7 @@ class DepositService
             }
 
             $movedAt = $this->validateMovedAt($data);
+            $this->finance->assertPeriodOpen($movedAt, 'moved_at');
             $account = $this->activeAccount($data);
             $userId = Auth::id();
 
@@ -163,9 +164,9 @@ class DepositService
         return DB::transaction(function () use ($rental, $data): DepositMovement {
             $lockedRental = Rental::query()->whereKey($rental->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($lockedRental->status, [RentalStatus::Returned, RentalStatus::Completed], true)) {
+            if (! in_array($lockedRental->status, [RentalStatus::Booked, RentalStatus::Returned, RentalStatus::Completed], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Deposit hanya dapat dikembalikan setelah barang berstatus dikembalikan atau selesai.',
+                    'status' => 'Deposit hanya dapat dikembalikan untuk sewa berstatus dipesan, dikembalikan, atau selesai.',
                 ]);
             }
 
@@ -186,7 +187,9 @@ class DepositService
             }
 
             $movedAt = $this->validateMovedAt($data);
+            $this->finance->assertPeriodOpen($movedAt, 'moved_at');
             $account = $this->activeAccount($data);
+            $this->finance->lockAccountsAndAssertBalances([(int) $account->id => -1 * $amount], 'amount');
             $userId = Auth::id();
 
             $movement = DepositMovement::query()->create([
@@ -243,9 +246,9 @@ class DepositService
         return DB::transaction(function () use ($rental, $data): DepositMovement {
             $lockedRental = Rental::query()->whereKey($rental->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedRental->status === RentalStatus::Cancelled) {
+            if (! in_array($lockedRental->status, [RentalStatus::Returned, RentalStatus::Completed], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Deposit tidak dapat dipakai untuk sewa yang dibatalkan.',
+                    'status' => 'Deposit hanya dapat dipakai untuk membayar tagihan setelah barang berstatus dikembalikan atau selesai.',
                 ]);
             }
 
@@ -283,6 +286,7 @@ class DepositService
             }
 
             $movedAt = $this->validateMovedAt($data);
+            $this->finance->assertPeriodOpen($movedAt, 'moved_at');
             $account = $this->activeAccount($data);
             $userId = Auth::id();
             $note = $this->nullableNote($data['note'] ?? null);

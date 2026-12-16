@@ -23,13 +23,13 @@ class PrivateFileService
     /**
      * Simpan berkas bukti ke disk private dengan nama acak; ekstensi dari deteksi MIME.
      */
-    public function store(UploadedFile $file, string $directory): string
+    public function store(UploadedFile $file, string $directory, string $field = 'proof'): string
     {
         $size = $file->getSize();
 
         if ($size !== false && $size > self::MAX_BYTES) {
             throw ValidationException::withMessages([
-                'proof' => 'Ukuran berkas maksimal 2 MB.',
+                $field => 'Ukuran berkas maksimal 2 MB.',
             ]);
         }
 
@@ -37,7 +37,7 @@ class PrivateFileService
 
         if (! isset(self::MIME_EXTENSIONS[$mime])) {
             throw ValidationException::withMessages([
-                'proof' => 'Berkas harus berupa JPG, PNG, atau PDF.',
+                $field => 'Berkas harus berupa JPG, PNG, atau PDF.',
             ]);
         }
 
@@ -46,7 +46,7 @@ class PrivateFileService
 
         if ($path === false) {
             throw ValidationException::withMessages([
-                'proof' => 'Berkas gagal disimpan.',
+                $field => 'Berkas gagal disimpan.',
             ]);
         }
 

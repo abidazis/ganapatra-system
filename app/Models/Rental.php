@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'penalty_total',
     'grand_total',
     'paid_total',
+    'refunded_amount',
+    'forfeited_amount',
     'notes',
     'source',
     'booking_request_id',
@@ -34,6 +36,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'picked_up_by',
     'cancelled_at',
     'cancel_reason',
+    'refunded_amount',
+    'forfeited_amount',
 ])]
 class Rental extends Model
 {
@@ -104,6 +108,11 @@ class Rental extends Model
         return $this->hasMany(DepositMovement::class);
     }
 
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(RentalRefund::class);
+    }
+
     protected function casts(): array
     {
         return [
@@ -119,6 +128,8 @@ class Rental extends Model
             'penalty_total' => 'integer',
             'grand_total' => 'integer',
             'paid_total' => 'integer',
+            'refunded_amount' => 'integer',
+            'forfeited_amount' => 'integer',
             'picked_up_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];

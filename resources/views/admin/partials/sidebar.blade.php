@@ -77,15 +77,15 @@
             </div>
         @endcanany
 
-        @canany(['finance.dashboard.view', 'invoice.view', 'transaction.view'])
+        @canany(['finance.dashboard.view', 'invoice.view', 'transaction.view', 'cashaccount.manage', 'settings.manage'])
             <div>
                 <p class="px-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-navy-400">Keuangan</p>
                 <div class="mt-2 space-y-1">
                     @can('finance.dashboard.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Dashboard Keuangan</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 5</span>
-                        </span>
+                        <a href="{{ route('admin.finance.dashboard') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.finance.dashboard') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-gold-400"></span>Dashboard Keuangan
+                        </a>
                     @endcan
                     @can('invoice.view')
                         <a href="{{ route('admin.invoices.index') }}"
@@ -95,10 +95,28 @@
                         </a>
                     @endcan
                     @can('transaction.view')
-                        <span class="flex items-center justify-between rounded-xl px-3 py-2.5 text-navy-300">
-                            <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Transaksi</span>
-                            <span class="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-navy-400">Fase 5</span>
-                        </span>
+                        <a href="{{ route('admin.finance.transactions.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.finance.transactions.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Transaksi
+                        </a>
+                    @endcan
+                    @canany(['transaction.view', 'transaction.manage'])
+                        <a href="{{ route('admin.finance.categories.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.finance.categories.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Kategori Keuangan
+                        </a>
+                    @endcanany
+                    @can('cashaccount.manage')
+                        <a href="{{ route('admin.finance.accounts.index') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.finance.accounts.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Akun Kas
+                        </a>
+                    @endcan
+                    @can('settings.manage')
+                        <a href="{{ route('admin.finance.settings.edit') }}"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition {{ request()->routeIs('admin.finance.settings.*') ? 'bg-white/10 text-white shadow-sm' : 'text-navy-200 hover:bg-white/5 hover:text-white' }}">
+                            <span class="h-1.5 w-1.5 rounded-full bg-navy-600"></span>Pengaturan Keuangan
+                        </a>
                     @endcan
                 </div>
             </div>

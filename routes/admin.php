@@ -8,6 +8,12 @@ use App\Http\Controllers\Admin\Catalog\ProductVariantController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DepositController;
+use App\Http\Controllers\Admin\Finance\CashAccountController;
+use App\Http\Controllers\Admin\Finance\FinanceCategoryController;
+use App\Http\Controllers\Admin\Finance\FinanceDashboardController;
+use App\Http\Controllers\Admin\Finance\FinanceSettingController;
+use App\Http\Controllers\Admin\Finance\TransactionAttachmentController;
+use App\Http\Controllers\Admin\Finance\TransactionController;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\RentalController;
@@ -22,6 +28,95 @@ Route::prefix('admin')
         Route::get('/', [DashboardController::class, 'index'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
+
+        Route::prefix('finance')->name('finance.')->group(function () {
+            Route::get('/', [FinanceDashboardController::class, 'index'])
+                ->middleware('permission:finance.dashboard.view')
+                ->name('dashboard');
+
+            Route::prefix('accounts')->name('accounts.')->group(function () {
+                Route::get('/', [CashAccountController::class, 'index'])
+                    ->middleware('permission:cashaccount.manage|transaction.view')
+                    ->name('index');
+                Route::get('create', [CashAccountController::class, 'create'])
+                    ->middleware('permission:cashaccount.manage')
+                    ->name('create');
+                Route::post('/', [CashAccountController::class, 'store'])
+                    ->middleware('permission:cashaccount.manage')
+                    ->name('store');
+                Route::get('{cashAccount}/edit', [CashAccountController::class, 'edit'])
+                    ->middleware('permission:cashaccount.manage')
+                    ->name('edit');
+                Route::put('{cashAccount}', [CashAccountController::class, 'update'])
+                    ->middleware('permission:cashaccount.manage')
+                    ->name('update');
+                Route::delete('{cashAccount}', [CashAccountController::class, 'destroy'])
+                    ->middleware('permission:cashaccount.manage')
+                    ->name('destroy');
+            });
+
+            Route::prefix('categories')->name('categories.')->group(function () {
+                Route::get('/', [FinanceCategoryController::class, 'index'])
+                    ->middleware('permission:transaction.view|transaction.manage')
+                    ->name('index');
+                Route::get('create', [FinanceCategoryController::class, 'create'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('create');
+                Route::post('/', [FinanceCategoryController::class, 'store'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('store');
+                Route::get('{category}/edit', [FinanceCategoryController::class, 'edit'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('edit');
+                Route::put('{category}', [FinanceCategoryController::class, 'update'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('update');
+                Route::delete('{category}', [FinanceCategoryController::class, 'destroy'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('destroy');
+            });
+
+            Route::prefix('transactions')->name('transactions.')->group(function () {
+                Route::get('/', [TransactionController::class, 'index'])
+                    ->middleware('permission:transaction.view')
+                    ->name('index');
+                Route::get('create', [TransactionController::class, 'create'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('create');
+                Route::post('/', [TransactionController::class, 'store'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('store');
+                Route::get('{transaction}', [TransactionController::class, 'show'])
+                    ->middleware('permission:transaction.view')
+                    ->name('show');
+                Route::get('{transaction}/edit', [TransactionController::class, 'edit'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('edit');
+                Route::put('{transaction}', [TransactionController::class, 'update'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('update');
+                Route::post('{transaction}/void', [TransactionController::class, 'void'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('void');
+                Route::post('{transaction}/attachments', [TransactionController::class, 'storeAttachments'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('attachments.store');
+                Route::delete('{transaction}/attachments/{attachment}', [TransactionController::class, 'destroyAttachment'])
+                    ->middleware('permission:transaction.manage')
+                    ->name('attachments.destroy');
+            });
+
+            Route::get('attachments/{attachment}', [TransactionAttachmentController::class, 'show'])
+                ->middleware('permission:transaction.view|payment.manage')
+                ->name('attachments.show');
+
+            Route::get('settings', [FinanceSettingController::class, 'edit'])
+                ->middleware('permission:settings.manage')
+                ->name('settings.edit');
+            Route::put('settings', [FinanceSettingController::class, 'update'])
+                ->middleware('permission:settings.manage')
+                ->name('settings.update');
+        });
 
         Route::prefix('customers')->name('customers.')->group(function () {
             Route::get('/', [CustomerController::class, 'index'])

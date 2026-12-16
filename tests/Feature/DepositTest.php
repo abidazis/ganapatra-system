@@ -100,19 +100,32 @@ class DepositTest extends TestCase
         $this->assertSame(100000, $this->deposits->heldBalance($rental));
         $this->assertSame(100000, $this->finance->accountBalance($this->account));
 
-        // Refund hanya setelah barang kembali.
+        // Refund saat sewa masih dipesan diperbolehkan (aturan status baru).
+        $this->deposits->refund($rental, [
+            'amount' => 10000,
+            'cash_account_id' => $this->account->id,
+            'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ]);
+        $this->assertSame(90000, $this->deposits->heldBalance($rental));
+        $this->assertSame(90000, $this->finance->accountBalance($this->account));
+
+        // Refund saat picked_up ditolak.
+        $pickedUp = $this->rentals->pickUp($rental->refresh());
         try {
-            $this->deposits->refund($rental, [
+            $this->deposits->refund($pickedUp, [
                 'amount' => 10000,
                 'cash_account_id' => $this->account->id,
                 'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
             ]);
-            $this->fail('Refund sebelum barang kembali seharusnya ditolak.');
+            $this->fail('Refund saat picked_up seharusnya ditolak.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('status', $exception->errors());
+            $this->assertStringContainsString('dipesan, dikembalikan, atau selesai', $exception->errors()['status'][0]);
         }
 
-        $rental = $this->returnRental($rental);
+        $rental = $this->rentals->returnRental($pickedUp, [
+            'returned_at' => now()->format('Y-m-d H:i:s'),
+        ]);
         $this->assertSame(RentalStatus::Returned, $rental->status);
 
         $refunded = $this->deposits->refund($rental, [
@@ -123,8 +136,8 @@ class DepositTest extends TestCase
         ]);
 
         $this->assertSame(DepositMovementType::Refunded, $refunded->type);
-        $this->assertSame(30000, $this->deposits->heldBalance($rental));
-        $this->assertSame(30000, $this->finance->accountBalance($this->account));
+        $this->assertSame(20000, $this->deposits->heldBalance($rental));
+        $this->assertSame(20000, $this->finance->accountBalance($this->account));
         $this->assertSame(0, $this->finance->newMoneyIn());
 
         $expense = Transaction::query()->findOrFail($refunded->transaction_id);
@@ -145,14 +158,14 @@ class DepositTest extends TestCase
         }
 
         $this->deposits->refund($rental, [
-            'amount' => 30000,
+            'amount' => 20000,
             'cash_account_id' => $this->account->id,
             'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
         ]);
         $this->assertSame(0, $this->deposits->heldBalance($rental));
         $this->assertSame(0, $this->finance->accountBalance($this->account));
         $this->assertSame(2, ActivityLog::query()->where('action', 'deposit.received')->count());
-        $this->assertSame(2, ActivityLog::query()->where('action', 'deposit.refunded')->count());
+        $this->assertSame(3, ActivityLog::query()->where('action', 'deposit.refunded')->count());
     }
 
     public function test_apply_deposit_to_invoice_keeps_cash_balance_but_records_revenue_and_reduces_held(): void
@@ -166,6 +179,8 @@ class DepositTest extends TestCase
             'cash_account_id' => $this->account->id,
             'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
         ]);
+
+        $rental = $this->returnRental($rental->refresh());
 
         $movement = $this->deposits->apply($rental, [
             'amount' => 30000,
@@ -258,6 +273,8 @@ class DepositTest extends TestCase
             'cash_account_id' => $this->account->id,
             'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
         ]);
+
+        $rental = $this->returnRental($rental->refresh());
 
         $movement = $this->deposits->apply($rental, [
             'amount' => 30000,
@@ -391,6 +408,54 @@ class DepositTest extends TestCase
             $this->actingAs($this->makeUserWithRole($role))
                 ->get(route('admin.deposits.proof', $movement))
                 ->assertForbidden();
+        }
+    }
+
+    public function test_deposit_movements_are_restricted_by_rental_status(): void
+    {
+        $variant = $this->makeVariant($this->makeProduct(['price_per_day' => 50000, 'deposit' => 100000]), ['stock_total' => 20]);
+        $customer = $this->makeCustomer();
+        $today = CarbonImmutable::today();
+
+        $draft = $this->rentals->create([
+            'customer_id' => $customer->id,
+            'event_start_date' => $today->addDays(10)->toDateString(),
+            'event_end_date' => $today->addDays(10)->toDateString(),
+            'start_date' => $today->addDays(6)->toDateString(),
+            'end_date' => $today->addDays(12)->toDateString(),
+            'items' => [['product_variant_id' => $variant->id, 'qty' => 1, 'price_per_day' => 50000]],
+            'discount' => 0,
+        ]);
+
+        $payload = [
+            'amount' => 10000,
+            'cash_account_id' => $this->account->id,
+            'moved_at' => now()->subMinute()->format('Y-m-d H:i:s'),
+        ];
+
+        try {
+            $this->deposits->receive($draft, $payload);
+            $this->fail('Deposit draft seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        $booked = $this->rentals->book($draft);
+
+        try {
+            $this->deposits->apply($booked, $payload);
+            $this->fail('Pemakaian deposit saat booked seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('dikembalikan atau selesai', $exception->errors()['status'][0]);
+        }
+
+        $cancel = $this->rentals->cancel($booked, 'Batal uji');
+
+        try {
+            $this->deposits->receive($cancel, $payload);
+            $this->fail('Deposit sewa cancelled seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
         }
     }
 

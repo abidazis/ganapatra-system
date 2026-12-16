@@ -15,6 +15,7 @@ use App\Services\InvoiceService;
 use App\Services\PaymentService;
 use App\Services\RentalService;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -214,20 +215,30 @@ class InvoiceTest extends TestCase
             'cash_account_id' => $account->id,
         ]);
 
+        // Admin operasional saja tidak cukup untuk membatalkan sewa berpembayaran.
+        $this->actingAs($this->makeUserWithRole('admin_operasional'));
         try {
             $this->rentals->cancel($rentalPaid, 'Batal');
-            $this->fail('Pembatalan dengan pembayaran aktif seharusnya ditolak.');
-        } catch (ValidationException $exception) {
-            $this->assertStringContainsString('void pembayaran terlebih dahulu', strtolower($exception->errors()['status'][0] ?? ''));
+            $this->fail('Pembatalan berpembayaran oleh admin operasional seharusnya ditolak.');
+        } catch (AuthorizationException) {
+            // Diperlukan rental.manage dan payment.manage.
         }
         $this->assertSame(InvoiceStatus::Partial, $invoice->refresh()->status);
         $this->assertSame(RentalStatus::Booked, $rentalPaid->refresh()->status);
 
+        $this->actingAs($this->makeUserWithRole('owner'));
         $payment = $invoice->payments()->firstOrFail();
-        $this->payments->void($payment, 'Salah input');
-
-        $cancelled = $this->rentals->cancel($rentalPaid, 'Acara batal');
+        $cancelled = $this->rentals->cancelWithRefund($rentalPaid, [
+            'cancel_reason' => 'Acara batal',
+            'refund_amount' => 10000,
+            'cash_account_id' => $account->id,
+            'method' => 'cash',
+            'refunded_at' => now()->format('Y-m-d H:i:s'),
+        ]);
         $this->assertSame(RentalStatus::Cancelled, $cancelled->status);
+        $this->assertSame(10000, $cancelled->refunded_amount);
+        $this->assertSame(0, $cancelled->forfeited_amount);
+        $this->assertNull($payment->refresh()->voided_at);
         $this->assertSame(InvoiceStatus::Void, $invoice->refresh()->status);
         $this->assertDatabaseHas('activity_logs', ['action' => 'invoice.voided', 'subject_type' => Invoice::class, 'subject_id' => $invoice->id]);
 

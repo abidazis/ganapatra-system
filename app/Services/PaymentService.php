@@ -75,6 +75,12 @@ class PaymentService
             $remaining = (int) $lockedInvoice->total - $paid;
             $amount = (int) ($data['amount'] ?? 0);
 
+            if ($remaining <= 0) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Invoice sudah lunas dan tidak dapat menerima pembayaran.',
+                ]);
+            }
+
             if ($amount < 1) {
                 throw ValidationException::withMessages([
                     'amount' => 'Nominal pembayaran minimal Rp 1.',
@@ -94,6 +100,8 @@ class PaymentService
                     'paid_at' => 'Tanggal pembayaran tidak boleh di masa depan.',
                 ]);
             }
+
+            $this->finance->assertPeriodOpen($paidAt, 'paid_at');
 
             $account = CashAccount::query()->find((int) ($data['cash_account_id'] ?? 0));
 
@@ -127,10 +135,12 @@ class PaymentService
                 'created_by' => $userId,
             ]);
 
+            $issuedAt = CarbonImmutable::now();
+
             Receipt::query()->create([
-                'number' => $this->sequence->next('KWT', $paidAt),
+                'number' => $this->sequence->next('KWT', $issuedAt),
                 'payment_id' => $payment->id,
-                'issued_at' => now(),
+                'issued_at' => $issuedAt,
             ]);
 
             $this->finance->recordPaymentIncome($payment);
@@ -174,6 +184,8 @@ class PaymentService
                     'payment' => 'Pembayaran ini sudah dibatalkan sebelumnya.',
                 ]);
             }
+
+            $this->finance->assertPeriodOpen($lockedPayment->paid_at, 'payment');
 
             $userId = Auth::id();
 

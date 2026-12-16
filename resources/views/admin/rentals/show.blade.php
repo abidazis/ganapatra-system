@@ -68,6 +68,12 @@
     @if ($rental->status === \App\Enums\RentalStatus::Cancelled)
         <div class="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
             Sewa dibatalkan pada {{ $rental->cancelled_at?->translatedFormat('d M Y H:i') }}. Alasan: {{ $rental->cancel_reason ?: '-' }}
+            @if (($rental->refunded_amount ?? 0) > 0 || ($rental->forfeited_amount ?? 0) > 0)
+                <p class="mt-1 text-xs text-rose-700">
+                    Pembayaran aktif: dikembalikan <strong>{{ rupiah($rental->refunded_amount) }}</strong>,
+                    DP hangus (masuk Kas Umum) <strong>{{ rupiah($rental->forfeited_amount) }}</strong>.
+                </p>
+            @endif
         </div>
     @endif
 
@@ -600,18 +606,88 @@
             </section>
 
             @if ($canCancel)
-                <section class="rounded-2xl border border-rose-200 bg-rose-50/60 p-5" x-data="{ open: false }">
+                <section class="rounded-2xl border border-rose-200 bg-rose-50/60 p-5"
+                         x-data="{ open: false, refund: {{ (int) old('refund_amount', 0) }}, totalPaid: {{ (int) $activePaid }} }">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="text-sm font-semibold text-rose-800">Batalkan sewa</h3>
                         <button type="button" @click="open = !open" class="text-xs font-semibold text-rose-700 underline">Form pembatalan</button>
                     </div>
-                    <form method="POST" action="{{ route('admin.rentals.cancel', $rental) }}" class="mt-3 space-y-2" x-show="open" x-cloak onsubmit="return confirm('Batalkan sewa ini? Stok akan dibebaskan.')">
-                        @csrf
-                        <label for="cancel_reason" class="block text-xs font-medium text-rose-800">Alasan pembatalan <span class="text-brand-600">*</span></label>
-                        <textarea id="cancel_reason" name="cancel_reason" rows="2" required maxlength="500"
-                                  class="w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">{{ old('cancel_reason') }}</textarea>
-                        <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-800">Batalkan sewa</button>
-                    </form>
+
+                    @if ($activePaid > 0 && ! $canCancelWithPayment)
+                        <p class="mt-2 text-xs text-rose-700">Sewa ini memiliki pembayaran aktif {{ rupiah($activePaid) }}. Pembatalan dengan pengembalian dana/DP hangus membutuhkan hak akses <strong>payment.manage</strong>. Hubungi bagian keuangan.</p>
+                    @else
+                        <form method="POST" action="{{ route('admin.rentals.cancel', $rental) }}" enctype="multipart/form-data" class="mt-3 space-y-2" x-show="open" x-cloak
+                              onsubmit="return confirm('Batalkan sewa ini? Stok akan dibebaskan dan tindakan ini tercatat di log.')">
+                            @csrf
+                            <label for="cancel_reason" class="block text-xs font-medium text-rose-800">Alasan pembatalan <span class="text-brand-600">*</span></label>
+                            <textarea id="cancel_reason" name="cancel_reason" rows="2" required maxlength="500"
+                                      class="w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">{{ old('cancel_reason') }}</textarea>
+                            @error('cancel_reason') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+
+                            @if ($activePaid > 0)
+                                <div class="rounded-xl bg-white/70 px-3 py-2 text-xs text-rose-800">
+                                    Total pembayaran aktif: <strong>{{ rupiah($activePaid) }}</strong>
+                                </div>
+                                <div>
+                                    <label for="refund_amount" class="block text-xs font-medium text-rose-800">Nominal pengembalian dana (Rp) <span class="text-brand-600">*</span></label>
+                                    <input id="refund_amount" name="refund_amount" type="number" min="0" max="{{ $activePaid }}" step="1" required
+                                           x-model.number="refund" value="{{ old('refund_amount', 0) }}"
+                                           class="mt-1 w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">
+                                    <p class="mt-1 text-xs text-rose-700">
+                                        DP hangus (tetap menjadi pendapatan Kas Umum):
+                                        <strong x-text="'Rp ' + Math.max(0, totalPaid - (Number(refund) || 0)).toLocaleString('id-ID')">Rp {{ number_format($activePaid, 0, ',', '.') }}</strong>
+                                    </p>
+                                    @error('refund_amount') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                </div>
+                                <div class="grid gap-2 sm:grid-cols-2">
+                                    <div>
+                                        <label for="cash_account_id" class="block text-xs font-medium text-rose-800">Akun kas pengembalian</label>
+                                        <select id="cash_account_id" name="cash_account_id" :required="Number(refund) > 0"
+                                                class="mt-1 w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">
+                                            <option value="">Pilih akun</option>
+                                            @foreach ($cashAccounts as $account)
+                                                <option value="{{ $account->id }}" @selected((string) old('cash_account_id') === (string) $account->id)>{{ $account->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('cash_account_id') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+                                    <div>
+                                        <label for="refund_method" class="block text-xs font-medium text-rose-800">Metode</label>
+                                        <select id="refund_method" name="method" :required="Number(refund) > 0"
+                                                class="mt-1 w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">
+                                            <option value="">Pilih metode</option>
+                                            @foreach (['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS', 'other' => 'Lainnya'] as $value => $label)
+                                                <option value="{{ $value }}" @selected(old('method') === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('method') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+                                    <div>
+                                        <label for="refunded_at" class="block text-xs font-medium text-rose-800">Tanggal pengembalian dana</label>
+                                        <input id="refunded_at" name="refunded_at" type="datetime-local" :required="Number(refund) > 0"
+                                               value="{{ old('refunded_at', now()->format('Y-m-d\TH:i')) }}"
+                                               class="mt-1 w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">
+                                        @error('refunded_at') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+                                    <div>
+                                        <label for="refund_proof" class="block text-xs font-medium text-rose-800">Bukti (opsional)</label>
+                                        <input id="refund_proof" name="proof" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                                               class="mt-1 block w-full rounded-xl border border-rose-200 bg-white px-2 py-1.5 text-xs text-slate-700">
+                                        @error('proof') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="refund_note" class="block text-xs font-medium text-rose-800">Catatan (opsional)</label>
+                                    <textarea id="refund_note" name="note" rows="2" maxlength="500"
+                                              class="w-full rounded-xl border-rose-200 text-sm text-slate-800 focus:border-rose-500 focus:ring-rose-500">{{ old('note') }}</textarea>
+                                    @error('note') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+                                </div>
+                                <p class="text-[11px] text-rose-700">Pembayaran yang sudah tercatat tidak di-void; invoice di-void dan transaksi pengembalian dana dicatat otomatis. Bila refund 0, seluruh pembayaran menjadi DP hangus.</p>
+                            @endif
+
+                            <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-800">Batalkan sewa</button>
+                        </form>
+                    @endif
                 </section>
             @endif
         </aside>

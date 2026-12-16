@@ -17,9 +17,9 @@ class SeederTest extends TestCase
 
         $this->assertDatabaseCount('roles', 5);
         $this->assertDatabaseCount('permissions', 30);
-        $this->assertDatabaseCount('finance_categories', 11);
+        $this->assertDatabaseCount('finance_categories', 12);
         $this->assertDatabaseCount('cash_accounts', 2);
-        $this->assertDatabaseCount('settings', 23);
+        $this->assertDatabaseCount('settings', 27);
 
         $this->assertDatabaseHas('roles', ['name' => 'owner']);
         $this->assertDatabaseHas('roles', ['name' => 'admin_operasional']);
@@ -31,6 +31,9 @@ class SeederTest extends TestCase
         $this->assertDatabaseHas('finance_categories', ['name' => 'Pendapatan Sewa', 'type' => 'income']);
         $this->assertDatabaseHas('finance_categories', ['name' => 'Deposit Diterima (Titipan)', 'type' => 'income', 'affects_profit' => false]);
         $this->assertDatabaseHas('finance_categories', ['name' => 'Deposit Dikembalikan/Dipakai', 'type' => 'expense', 'affects_profit' => false]);
+        $this->assertDatabaseHas('finance_categories', ['name' => 'Pengembalian Pembayaran Sewa', 'type' => 'expense', 'affects_profit' => true, 'allow_manual' => false, 'is_system' => true]);
+        $this->assertDatabaseHas('finance_categories', ['name' => 'Pendapatan Sewa', 'type' => 'income', 'allow_manual' => false]);
+        $this->assertDatabaseHas('finance_categories', ['name' => 'Operasional', 'type' => 'expense', 'allow_manual' => true]);
 
         $this->assertTrue(User::factory()->create()->assignRole('staf_gudang')->can('catalog.stock.manage'));
         $this->assertFalse(User::factory()->create()->assignRole('staf_gudang')->can('catalog.manage'));
